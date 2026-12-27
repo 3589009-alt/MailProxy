@@ -1,0 +1,6 @@
+{
+ "listen":"127.0.0.1:2525","host":"gateway.example.org",
+ "relay":"192.0.2.10","relay_name":"mail.example.org","port":125,
+ "stage":true,"domains":["example.org"],"limit":26214400,"threshold":7,
+ "allow":[],"deny":[],"phrases":["гарантированный доход","заработок без вложений","claim your prize","viagra","вы выиграли","казино онлайн","free bitcoin","обход блокировок","срочно подтвердите","verify your account"]
+}
