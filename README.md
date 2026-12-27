@@ -8,7 +8,13 @@ MailProxy is a Rust SMTP gateway for Windows Server and Exchange. It checks reci
 
 Users sign in with their Windows accounts to see their own mail history. Administrators can review quarantined messages and release them from a separate HTTP.sys web portal. The portal runs without IIS.
 
-### Install on a new server
+### Windows setup wizard
+
+For a fresh installation, run **MailProxy-0.2.2-Setup.exe** as administrator. Enter the mail domain, gateway FQDN, relay IPv4, TLS certificate name, SMTP port and spam score threshold. Optionally configure HTTPS using an existing certificate. The gateway starts in local staging mode. The installation requirements below also apply to the wizard.
+
+The installer is signed by KMV Admin using the kmadmin.ru certificate authority. Windows may show an unknown publisher on systems that do not trust this authority. Verify the SHA-256 checksum against the release. Setup does not install a root certificate. Uninstall through Windows Settings. The queue, configuration and logs remain in C:\MailProxy. Back them up before reinstalling.
+
+### Manual installation from ZIP
 
 Use a domain-joined Windows x64 server with Windows PowerShell 5.1, working DNS, access to Active Directory and outbound HTTPS. Microsoft Defender must be active with current signatures and `MpCmdRun.exe` under `Platform\CurrentVersion`. Review the terms for Spamhaus DROP and disposable-email-domains. The installer downloads these lists separately.
 
@@ -51,7 +57,13 @@ On Windows x64 with stable Rust (edition 2024), run `cargo test --release --lock
 
 SMTP-шлюз на Rust с проверкой адресов по Active Directory, фильтрацией спама, проверкой вложений Microsoft Defender и очередью доставки через STARTTLS. В личном журнале видны записи текущего пользователя Windows. Администратор может управлять карантином через отдельную службу HTTP.sys. IIS не требуется.
 
-### Новая установка
+### Мастер установки Windows
+
+Для новой установки запустите **MailProxy-0.2.2-Setup.exe** от администратора. Укажите почтовый домен, DNS-имя шлюза, IPv4 получателя, имя из сертификата TLS, порт SMTP и порог спама. При желании настройте HTTPS с существующим сертификатом. Шлюз запустится в локальном тестовом режиме. Требования из следующего раздела действуют и для мастера.
+
+Установщик подписан сертификатом KMV Admin от центра сертификации kmadmin.ru. Если компьютер не доверяет этому центру, Windows может показать предупреждение. Сверьте SHA-256 со значением на странице выпуска. Мастер не устанавливает корневой сертификат. Удаление выполняется через параметры Windows. Очередь, настройки и журналы сохраняются в C:\MailProxy. Перед переустановкой сделайте резервную копию.
+
+### Ручная установка из ZIP
 
 Нужны доменный сервер Windows x64, Windows PowerShell 5.1, активный Defender с актуальными базами и MpCmdRun.exe в Platform\CurrentVersion, доступ к AD, DNS и HTTPS. Проверьте условия использования Spamhaus DROP и списка disposable-email-domains. Базы в архив не входят.
 
