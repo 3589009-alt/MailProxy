@@ -30,11 +30,20 @@ if(Test-Path url.created){
  if($url -match '^https://[a-z0-9.-]+:844[34]/$' -and ((netsh.exe http show urlacl "url=$url"|Out-String) -match 'MailProxyWeb')){
   netsh.exe http delete urlacl "url=$url"
  }
+}
+if(Test-Path panel.created){
+ $base=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) MailProxy
  $menu=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) MailProxy
- foreach($file in 'MailProxy — Моя почта.lnk','MailProxy — Администрирование.lnk'){
+ foreach($file in 'Настройки MailProxy.lnk','MailProxy — Моя почта.lnk','Управление службами MailProxy.lnk'){
   $path=Join-Path $menu $file
-  if((Test-Path -LiteralPath $path) -and (New-Object -ComObject WScript.Shell).CreateShortcut($path).Arguments -in @($url,($url+'admin'))){Remove-Item -LiteralPath $path}
+  if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path}
  }
+ foreach($exe in 'MailProxy-Panel.exe','MailProxy-Services.exe','MailProxy-Mail.exe'){
+  $path=Join-Path $base $exe
+  if((Test-Path -LiteralPath $path) -and (Get-FileHash $path).Hash -eq (Get-FileHash "$PSScriptRoot\panel.exe").Hash){Remove-Item -LiteralPath $path}
+ }
+ foreach($p in 'portal.host','portal.port'){Remove-Item -LiteralPath (Join-Path $base $p) -ErrorAction SilentlyContinue}
+ if((Test-Path $base) -and !(Get-ChildItem -LiteralPath $base -Force)){[IO.Directory]::Delete($base)}
 }
 if(Test-Path binding.created){
  $ipport=(Get-Content binding.created -Raw).Trim()
@@ -57,3 +66,4 @@ foreach($file in 'mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcu
  if((Test-Path -LiteralPath $file) -and (Get-FileHash $file).Hash -eq (Get-FileHash "$PSScriptRoot\$file").Hash){Remove-Item -LiteralPath $file}
 }
 Remove-Item -LiteralPath "$PSScriptRoot\setup.id"
+

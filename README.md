@@ -1,6 +1,6 @@
-# MailProxy 0.2.2 · Windows x64
+# MailProxy 0.2.3 · Windows x64
 
-[English](#english) · [Русский](#русский) · [Download / Скачать](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.2)
+[English](#english) · [Русский](#русский) · [Download / Скачать](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.3)
 
 ## English
 
@@ -10,7 +10,7 @@ Users sign in with their Windows accounts to see their own mail history. Adminis
 
 ### Windows setup wizard
 
-For a fresh installation, run **MailProxy-0.2.2-Setup.exe** as administrator. Enter the mail domain, gateway FQDN, relay IPv4, TLS certificate name, SMTP port and spam score threshold. Optionally configure HTTPS using an existing certificate. The gateway starts in local staging mode. The installation requirements below also apply to the wizard.
+For a fresh installation, run **MailProxy-0.2.3-Setup.exe** as administrator. Enter the mail domain, gateway FQDN, relay IPv4, TLS certificate name, SMTP port and spam score threshold. Optionally configure HTTPS using an existing certificate. The gateway starts in local staging mode. The installation requirements below also apply to the wizard.
 
 The installer is signed by KMV Admin using the kmadmin.ru certificate authority. Windows may show an unknown publisher on systems that do not trust this authority. Verify the SHA-256 checksum against the release. Setup does not install a root certificate. Uninstall through Windows Settings. The queue, configuration and logs remain in C:\MailProxy. Back them up before reinstalling.
 
@@ -18,13 +18,13 @@ The installer is signed by KMV Admin using the kmadmin.ru certificate authority.
 
 Use a domain-joined Windows x64 server with Windows PowerShell 5.1, working DNS, access to Active Directory and outbound HTTPS. Microsoft Defender must be active with current signatures and `MpCmdRun.exe` under `Platform\CurrentVersion`. Review the terms for Spamhaus DROP and disposable-email-domains. The installer downloads these lists separately.
 
-1. Download **MailProxy-0.2.2-win64.zip** and its SHA-256 file from the [release page](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.2). Verify the checksum, extract the archive to a separate directory, and open that directory in an elevated Windows PowerShell session. Check that your script policy allows the reviewed scripts. Substitute your domain and gateway host name.
+1. Download **MailProxy-0.2.3-win64.zip** and its SHA-256 file from the [release page](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.3). Verify the checksum, extract the archive to a separate directory, and open that directory in an elevated Windows PowerShell session. Check that your script policy allows the reviewed scripts. Substitute your domain and gateway host name.
 
    ```powershell
    .\Install.ps1 -Domain example.org -Gateway gateway.example.org
    ```
 
-2. The installer creates `C:\MailProxy`, the MailProxy service, and a scheduled task called MailProxy-Refresh that runs as SYSTEM every 15 minutes. It stops if it detects an existing installation. **Staging mode listens only on 127.0.0.1:2525, requires STARTTLS, and does not forward mail.** After the first update, check `rules\updates.log` and `rules\av.ok`, then run these commands.
+2. The installer creates `C:\MailProxy`, the MailProxy service, and a scheduled task called MailProxy-Refresh that runs as SYSTEM every 15 minutes. It stops if it detects an existing installation. **Staging mode listens only on 127.0.0.1:2525 (or the next available port through 2545), requires STARTTLS, and does not forward mail.** After the first update, check `rules\updates.log` and `rules\av.ok`, then run these commands.
 
    ```powershell
    Set-Location C:\MailProxy
@@ -34,10 +34,14 @@ Use a domain-joined Windows x64 server with Windows PowerShell 5.1, working DNS,
 3. For the portal, configure DNS and install a trusted certificate with the exact DNS name and a private key in `LocalMachine\My`. Replace the sample IPv4 address and thumbprint with your own. Choose port 8443 or 8444.
 
    ```powershell
-   .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.20 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
+   .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.30 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
    ```
 
-MailProxyWeb serves the user journal at `https://gateway.example.org:8443/` and the admin panel at `/admin`. The script adds Start menu shortcuts for all users. Only local administrators can use the admin panel. Both installation scripts support `-WhatIf` and leave firewall rules unchanged.
+MailProxyWeb serves the user journal at `https://gateway.example.org:8443/` and the admin panel at `/admin`. The script adds Start menu shortcuts for all users. Start menu shortcuts for all users open settings, personal mail history and service controls. Changing service state requires Windows administrator approval. Server administrators and Domain Admins retain portal access. The installer creates or reuses the security group **MailProxy Administrators**. An elevated Domain Admin creates the group in the computer's AD domain. Other installers use a local group. On domain controllers a domain administrator is required. Add operators explicitly after setup. For an AD group, the portal checks direct membership over signed and encrypted LDAP using the group SID recorded in `admin.sid`. For a local group, sign in again after membership changes. Uninstall preserves the group. Both installation scripts support `-WhatIf` and leave firewall rules unchanged.
+
+### Web settings
+
+Open **Settings** at `/settings` from the admin panel. Delivery, allowed source IPs, message size and spam rules apply to new sessions and the next queue cycle. The portal stores these overrides in `settings/current.json` and backs up the previous values to `settings/previous.json`. The mail service reports the active revision. Listener addresses, domains, TLS files and staging mode stay in `config.json` or the server certificate store.
 
 ### Enable forwarding
 
@@ -49,7 +53,7 @@ Monitor disk usage in `data`, `reports`, and `web-log`. These directories contai
 
 ### Build from source
 
-On Windows x64 with stable Rust (edition 2024), run `cargo test --release --locked` and `cargo build --release --locked`. Copy `mailproxy.exe` and `portal.exe` from `target\release` into the directory containing `Install.ps1`. The included `config.json` is an example. Keep production settings and mail data outside the source tree.
+On Windows x64 with stable Rust (edition 2024), run `cargo test --release --locked` and `cargo build --release --locked`. Copy `mailproxy.exe`, `portal.exe` and `panel.exe` from `target\release` into the directory containing `Install.ps1`. The included `config.json` is an example. Keep production settings and mail data outside the source tree.
 
 ---
 
@@ -59,7 +63,7 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 ### Мастер установки Windows
 
-Для новой установки запустите **MailProxy-0.2.2-Setup.exe** от администратора. Укажите почтовый домен, DNS-имя шлюза, IPv4 получателя, имя из сертификата TLS, порт SMTP и порог спама. При желании настройте HTTPS с существующим сертификатом. Шлюз запустится в локальном тестовом режиме. Требования из следующего раздела действуют и для мастера.
+Для новой установки запустите **MailProxy-0.2.3-Setup.exe** от администратора. Укажите почтовый домен, DNS-имя шлюза, IPv4 получателя, имя из сертификата TLS, порт SMTP и порог спама. При желании настройте HTTPS с существующим сертификатом. Шлюз запустится в локальном тестовом режиме. Требования из следующего раздела действуют и для мастера.
 
 Установщик подписан сертификатом KMV Admin от центра сертификации kmadmin.ru. Если компьютер не доверяет этому центру, Windows может показать предупреждение. Сверьте SHA-256 со значением на странице выпуска. Мастер не устанавливает корневой сертификат. Удаление выполняется через параметры Windows. Очередь, настройки и журналы сохраняются в C:\MailProxy. Перед переустановкой сделайте резервную копию.
 
@@ -67,7 +71,7 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 Нужны доменный сервер Windows x64, Windows PowerShell 5.1, активный Defender с актуальными базами и MpCmdRun.exe в Platform\CurrentVersion, доступ к AD, DNS и HTTPS. Проверьте условия использования Spamhaus DROP и списка disposable-email-domains. Базы в архив не входят.
 
-1. Скачайте **MailProxy-0.2.2-win64.zip** и файл SHA-256 со [страницы выпуска](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.2). Сверьте SHA-256, распакуйте ZIP в отдельную папку, откройте её в Windows PowerShell от администратора. Убедитесь, что политика разрешает запуск проверенных сценариев. Подставьте свой домен и имя шлюза.
+1. Скачайте **MailProxy-0.2.3-win64.zip** и файл SHA-256 со [страницы выпуска](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.3). Сверьте SHA-256, распакуйте ZIP в отдельную папку, откройте её в Windows PowerShell от администратора. Убедитесь, что политика разрешает запуск проверенных сценариев. Подставьте свой домен и имя шлюза.
 
        .\Install.ps1 -Domain example.org -Gateway gateway.example.org
 
@@ -78,9 +82,13 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 3. Для портала подготовьте DNS и доверенный сертификат с точным DNS-именем и закрытым ключом в LocalMachine\My. Укажите свой локальный IPv4 и отпечаток сертификата вместо примеров. Допустимы порты 8443 и 8444.
 
-       .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.20 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
+       .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.30 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
 
-Служба MailProxyWeb создаёт интерфейс https://gateway.example.org:8443/ и /admin. Установщик добавляет ярлыки в общее меню «Пуск». Для входа используется проверка подлинности Windows. Администрирование доступно локальным администраторам. Оба установочных сценария поддерживают -WhatIf. Правила брандмауэра не меняются.
+Служба MailProxyWeb создаёт интерфейс https://gateway.example.org:8443/ и /admin. Установщик добавляет ярлыки в общее меню «Пуск». Для входа используется проверка подлинности Windows. Общие ярлыки в меню «Пуск» открывают настройки, личный журнал и управление службами. Изменение состояния служб требует прав администратора Windows. Администраторы сервера и домена сохраняют доступ к панели. Мастер создаёт или использует группу безопасности **MailProxy Administrators**. Если установку запускает администратор домена с повышенными правами, группа создаётся в домене компьютера, иначе на самом сервере. На контроллере домена требуются права администратора домена. Добавьте операторов вручную. Для доменной группы портал проверяет прямое членство через LDAP с шифрованием и подписью по SID из файла admin.sid. После изменения локальной группы заново войдите в Windows. При удалении программы группа сохраняется. Оба установочных сценария поддерживают -WhatIf. Правила брандмауэра не меняются.
+
+### Настройки в браузере
+
+В админке выберите **Настройки шлюза** или откройте `/settings`. Параметры доставки, разрешённые IP, размер письма и правила спама действуют для новых подключений и при следующей обработке очереди. Сохранённые значения в `settings/current.json` имеют приоритет над config.json. Предыдущие значения сохраняются в `settings/previous.json`. Страница показывает подтверждение применения от службы SMTP. Адреса прослушивания, домены, режим работы и сертификаты настраиваются на сервере.
 
 ### Перед включением пересылки
 
@@ -90,5 +98,6 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 ### Сборка из исходников
 
-На Windows x64 с Rust stable (edition 2024) выполните cargo test --release --locked и cargo build --release --locked. Для установки скопируйте mailproxy.exe и portal.exe из target\release в папку с Install.ps1. В комплекте используется пример config.json. Храните рабочие данные и настройки отдельно от исходного дерева.
+На Windows x64 с Rust stable (edition 2024) выполните cargo test --release --locked и cargo build --release --locked. Для установки скопируйте mailproxy.exe, portal.exe и panel.exe из target\release в папку с Install.ps1. В комплекте используется пример config.json. Храните рабочие данные и настройки отдельно от исходного дерева.
+
 

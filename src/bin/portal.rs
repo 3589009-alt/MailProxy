@@ -44,6 +44,191 @@ fn log(s: &str) {
 struct User {
     sid: String,
     admin: bool,
+    role: &'static str,
+}
+fn valid_role_sid(s: &str) -> bool {
+    let Some(tail) = s.strip_prefix("S-1-5-21-") else {
+        return false;
+    };
+    let mut parts = tail.split('-');
+    (0..4).all(|_| {
+        parts
+            .next()
+            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u32>().is_ok())
+    }) && parts.next().is_none()
+}
+
+fn directory_member(group: &str, user: &str, domain_admin: bool) -> bool {
+    use windows_sys::Win32::Networking::Ldap::*;
+    if !valid_role_sid(group) || !valid_role_sid(user) {
+        return false;
+    }
+    let wide = |s: String| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let base = wide(format!("<SID={}>", if domain_admin { user } else { group }));
+    let filter = if domain_admin {
+        if !group.ends_with("-512")
+            || group.rsplit_once('-').map(|x| x.0) != user.rsplit_once('-').map(|x| x.0)
+        {
+            return false;
+        }
+        wide(format!(
+            "(&(objectClass=user)(|(primaryGroupID=512)(memberOf:1.2.840.113556.1.4.1941:=<SID={group}>)))"
+        ))
+    } else {
+        wide(format!(
+            "(&(objectClass=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(member=<SID={user}>))"
+        ))
+    };
+    let no_attrs = wide("1.1".into());
+    let attrs = [no_attrs.as_ptr(), null()];
+    // Winldap.h: LDAP_AUTH_NEGOTIATE, LDAP_OPT_ON. Use the service's own SSPI credentials.
+    const NEGOTIATE: u32 = 0x486;
+    unsafe {
+        let ld = ldap_initW(null(), 389);
+        if ld.is_null() {
+            return false;
+        }
+        let mut msg = null_mut();
+        let mut limit = LDAP_TIMEVAL {
+            tv_sec: 3,
+            tv_usec: 0,
+        };
+        let version = 3u32;
+        let on = 1usize as *const std::ffi::c_void;
+        let result = ldap_set_optionW(
+            ld,
+            LDAP_OPT_PROTOCOL_VERSION as _,
+            (&version as *const u32).cast(),
+        ) == 0
+            && ldap_set_optionW(ld, LDAP_OPT_REFERRALS as _, null()) == 0
+            && ldap_set_optionW(ld, LDAP_OPT_SIGN as _, on) == 0
+            && ldap_set_optionW(ld, LDAP_OPT_ENCRYPT as _, on) == 0
+            && ldap_connect(ld, &mut limit) == 0
+            && ldap_bind_sW(ld, null(), null(), NEGOTIATE) == 0
+            && ldap_search_stW(
+                ld,
+                base.as_ptr(),
+                0,
+                filter.as_ptr(),
+                attrs.as_ptr(),
+                0,
+                &mut limit,
+                &mut msg,
+            ) == 0
+            && !msg.is_null()
+            && ldap_count_entries(ld, msg) == 1;
+        if !msg.is_null() {
+            ldap_msgfree(msg);
+        }
+        ldap_unbind(ld);
+        result
+    }
+}
+fn local_admin(user: &str) -> bool {
+    use windows_sys::Win32::NetworkManagement::NetManagement::*;
+    if !valid_role_sid(user) {
+        return false;
+    }
+    unsafe {
+        let mut builtin = [0u32; 32];
+        let mut size = 128;
+        if CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            null_mut(),
+            builtin.as_mut_ptr().cast(),
+            &mut size,
+        ) == 0
+        {
+            return false;
+        }
+        let mut name = [0u16; 256];
+        let mut domain = [0u16; 256];
+        let (mut n, mut d, mut kind) = (256, 256, 0);
+        if LookupAccountSidW(
+            null(),
+            builtin.as_mut_ptr().cast(),
+            name.as_mut_ptr(),
+            &mut n,
+            domain.as_mut_ptr(),
+            &mut d,
+            &mut kind,
+        ) == 0
+        {
+            return false;
+        }
+        let Ok(value) = std::ffi::CString::new(user) else {
+            return false;
+        };
+        let mut sid = null_mut();
+        if Authorization::ConvertStringSidToSidA(value.as_ptr().cast(), &mut sid) == 0 {
+            return false;
+        }
+        let (mut buf, mut read, mut total) = (null_mut(), 0, 0);
+        let rc = NetLocalGroupGetMembers(
+            null(),
+            name.as_ptr(),
+            0,
+            &mut buf,
+            u32::MAX,
+            &mut read,
+            &mut total,
+            null_mut(),
+        );
+        let mut matched = false;
+        if !buf.is_null() {
+            if rc == 0 {
+                let members = std::slice::from_raw_parts(
+                    buf.cast::<LOCALGROUP_MEMBERS_INFO_0>(),
+                    read as usize,
+                );
+                matched = members
+                    .iter()
+                    .any(|m| !m.lgrmi0_sid.is_null() && EqualSid(m.lgrmi0_sid, sid) != 0);
+            }
+            NetApiBufferFree(buf.cast());
+        }
+        LocalFree(sid.cast());
+        matched
+    }
+}
+fn role_member(token: HANDLE, user: &str) -> bool {
+    let Ok(data) = fs::read_to_string("admin.sid") else {
+        return false;
+    };
+    let s = data.trim();
+    if let Some(group) = s.strip_prefix("domain:") {
+        return directory_member(group, user, false);
+    }
+    if !valid_role_sid(s) {
+        return false;
+    }
+    let Ok(name) = std::ffi::CString::new(s) else {
+        return false;
+    };
+    let mut sid = null_mut();
+    let mut member = 0;
+    unsafe {
+        if Authorization::ConvertStringSidToSidA(name.as_ptr().cast(), &mut sid) == 0 {
+            return false;
+        }
+        let result = CheckTokenMembership(token, sid, &mut member) != 0 && member != 0;
+        LocalFree(sid.cast());
+        result
+    }
+}
+#[test]
+fn role_sid_format() {
+    assert!(valid_role_sid("S-1-5-21-1-2-3-1001"));
+    for s in [
+        "",
+        "S-1-1-0",
+        "S-1-5-32-544",
+        "S-1-5-21-1-2-3",
+        "S-1-5-21-1-2-3-99999999999",
+        "S-1-5-21-1-2-3-4-5",
+    ] {
+        assert!(!valid_role_sid(s));
+    }
 }
 struct Token(HANDLE);
 impl Drop for Token {
@@ -94,7 +279,24 @@ unsafe fn user(req: &HTTP_REQUEST_V2) -> Option<User> {
             if !s.starts_with("S-1-") || s == "S-1-5-7" {
                 return None;
             }
-            return Some(User { sid: s, admin });
+            let role = if admin {
+                "administrator"
+            } else if role_member(tok.0, &s) {
+                "mailproxy"
+            } else if local_admin(&s) {
+                "local-admin"
+            } else if fs::read_to_string("domain.sid")
+                .is_ok_and(|v| directory_member(v.trim(), &s, true))
+            {
+                "domain-admin"
+            } else {
+                ""
+            };
+            return Some(User {
+                sid: s,
+                admin: !role.is_empty(),
+                role,
+            });
         }
         None
     }
@@ -205,6 +407,69 @@ fn command(path: &str, u: &User) -> Result<()> {
     log(&format!("action {} {action} {id}", u.sid));
     Ok(())
 }
+#[path = "../settings.rs"]
+mod settings;
+static WRITE_SETTINGS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn current() -> Result<settings::Record> {
+    if let Some(record) = settings::read()? {
+        return Ok(record);
+    }
+    Ok(settings::Record {
+        revision: "base".into(),
+        values: serde_json::from_slice(&fs::read("config.json")?)?,
+    })
+}
+fn config_json() -> Result<String> {
+    let b: serde_json::Value = serde_json::from_slice(&fs::read("config.json")?)?;
+    let saved = current()?;
+    let applied = fs::read("reports/console.json")
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    Ok(serde_json::json!({"config":saved,"applied":applied.as_ref().and_then(|v|v.get("revision")),"status":applied.as_ref().map(|v|serde_json::json!({"av":v["av"],"aliases":v["aliases"],"drop":v["drop"],"at":v["at"]})),
+ "host":b["host"],"domains":b["domains"],"listen":b["listen"],"private":b["private_listen"],"stage":b["stage"]}).to_string())
+}
+fn replace(name: &str, record: &settings::Record) -> Result<()> {
+    let tmp = format!("settings/{}.tmp", uuid::Uuid::new_v4());
+    let bytes = serde_json::to_vec_pretty(record)?;
+    fs::write(&tmp, bytes)?;
+    if let Err(e) = fs::rename(&tmp, format!("settings/{name}.json")) {
+        let _ = fs::remove_file(tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
+    let Ok(mut next) = serde_json::from_slice::<settings::Record>(body) else {
+        return Ok((400, "Проверьте IP-адреса, размер и порт.".into()));
+    };
+    let _lock = WRITE_SETTINGS
+        .lock()
+        .map_err(|_| anyhow::anyhow!("settings lock"))?;
+    let old = current()?;
+    if next.revision != old.revision {
+        return Ok((409, "Настройки уже изменились. Обновите страницу.".into()));
+    }
+    for address in next.values.allow.iter_mut().chain(&mut next.values.deny) {
+        address.make_ascii_lowercase()
+    }
+    if let Err(e) = next.values.validate() {
+        return Ok((400, e.to_string()));
+    }
+    if !old.values.peers.is_empty() && next.values.peers.is_empty() {
+        return Ok((400, "Нельзя удалить все источники SMTP.".into()));
+    }
+    if old.values == next.values {
+        return Ok((200, old.revision));
+    }
+    next.revision = uuid::Uuid::new_v4().to_string();
+    replace("previous", &old)?;
+    replace("current", &next)?;
+    log(&format!(
+        "settings {sid} {} -> {}",
+        old.revision, next.revision
+    ));
+    Ok((200, next.revision))
+}
 unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
     unsafe {
         let b = &r.Base;
@@ -223,11 +488,31 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
         }
         if !u.admin {
             log(&format!("403 {}", u.sid));
-            return send(403, "Нужна учётная запись администратора R1.", HTML);
+            return send(
+                403,
+                "Для доступа нужна группа MailProxy Administrators или права администратора сервера либо домена.",
+                HTML,
+            );
         }
         if b.Verb == HttpVerbGET {
             return match path.as_str() {
-                "/admin" | "/admin.aspx" => send(200, include_str!("../../web/admin.html"), HTML),
+                "/settings" => send(200, include_str!("../../web/settings.html"), HTML),
+                "/settings.js" => send(
+                    200,
+                    include_str!("../../web/settings.js"),
+                    "text/javascript; charset=utf-8",
+                ),
+                "/config" => match config_json() {
+                    Ok(v) => send(200, &v, "application/json"),
+                    Err(e) => {
+                        log(&format!("read settings {e}"));
+                        send(503, "Ошибка чтения настроек", HTML)
+                    }
+                },
+                "/admin" | "/admin.aspx" => {
+                    log(&format!("admin {} role={}", u.sid, u.role));
+                    send(200, include_str!("../../web/admin.html"), HTML)
+                }
                 "/admin.js" => send(
                     200,
                     include_str!("../../web/admin.js"),
@@ -240,7 +525,7 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                 _ => send(404, "Not found", HTML),
             };
         }
-        if b.Verb == HttpVerbPOST && path.starts_with("/action/") {
+        if b.Verb == HttpVerbPOST && (path.starts_with("/action/") || path == "/config") {
             let mut marker = false;
             for i in 0..b.Headers.UnknownHeaderCount as usize {
                 let h = &*b.Headers.pUnknownHeaders.add(i);
@@ -251,6 +536,48 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                 {
                     marker = true
                 }
+            }
+            if marker && path == "/config" {
+                let mime = "text/plain; charset=utf-8";
+                let header = &b.Headers.KnownHeaders[HttpHeaderContentLength as usize];
+                if header.pRawValue.is_null() {
+                    return send(411, "Content-Length required", mime);
+                }
+                let len = std::str::from_utf8(std::slice::from_raw_parts(
+                    header.pRawValue,
+                    header.RawValueLength as usize,
+                ))
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or_default();
+                if !(1..=65536).contains(&len) {
+                    return send(413, "Допустимо до 64 КБ.", mime);
+                }
+                let mut bytes = vec![0u8; len];
+                let mut offset = 0;
+                while offset < len {
+                    let mut n = 0;
+                    let code = HttpReceiveRequestEntityBody(
+                        q,
+                        b.RequestId,
+                        0,
+                        bytes[offset..].as_mut_ptr().cast(),
+                        (len - offset) as u32,
+                        &mut n,
+                        null_mut(),
+                    );
+                    if code != 0 || n == 0 {
+                        return send(400, "Ошибка чтения запроса", mime);
+                    }
+                    offset += n as usize;
+                }
+                return match store_config(&bytes, &u.sid) {
+                    Ok((code, msg)) => send(code, &msg, mime),
+                    Err(e) => {
+                        log(&format!("write settings {e}"));
+                        send(500, "Не удалось сохранить настройки.", mime)
+                    }
+                };
             }
             if marker && command(&path, &u).is_ok() {
                 return send(200, "OK", HTML);
@@ -332,7 +659,12 @@ fn run() -> Result<()> {
         ensure!(matches!(port, 8443 | 8444));
         let host = fs::read_to_string("web.host")?;
         let host = host.trim();
-        ensure!(!host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == 46 || b == 45));
+        ensure!(
+            !host.is_empty()
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == 46 || b == 45)
+        );
         let url = format!("https://{host}:{port}/");
         let w: Vec<u16> = url.encode_utf16().chain([0]).collect();
         ok(HttpAddUrlToUrlGroup(g, w.as_ptr(), 0, 0))?;

@@ -1,7 +1,7 @@
-﻿[Setup]
+[Setup]
 AppId=MailProxyGateway
 AppName=MailProxy
-AppVersion=0.2.2
+AppVersion=0.2.3
 AppPublisher=KMV Admin
 AppPublisherURL=https://kmadmin.ru/#mailproxy
 DefaultDirName={autopf}\MailProxy Setup
@@ -15,10 +15,10 @@ WizardStyle=modern
 WizardSizePercent=115
 DisableWelcomePage=no
 OutputDir=out
-OutputBaseFilename=MailProxy-0.2.2-Setup
+OutputBaseFilename=MailProxy-0.2.3-Setup
 Compression=lzma2
 SolidCompression=yes
-VersionInfoVersion=0.2.2.0
+VersionInfoVersion=0.2.3.0
 #ifdef SIGNED
 SignTool=kmv
 SignedUninstaller=yes
@@ -28,6 +28,7 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "mailproxy.exe"; DestDir: "{app}"
+Source: "panel.exe"; DestDir: "{app}"
 Source: "portal.exe"; DestDir: "{app}"
 Source: "config.json"; DestDir: "{app}"
 Source: "README.md"; DestDir: "{app}"
@@ -62,7 +63,7 @@ end;
 procedure InitializeWizard;
 begin
   Mail:=CreateInputQueryPage(wpWelcome,T('Почтовый шлюз','Mail gateway'),T('Шаг 1. Домен и имя сервера','Step 1. Domain and server name'),
-    T('Для первого запуска MailProxy будет принимать почту только на 127.0.0.1:2525. Пересылка отключена.','MailProxy starts on 127.0.0.1:2525 with forwarding disabled.'));
+    T('Для первого запуска MailProxy будет принимать почту только на 127.0.0.1:2525–2545. Пересылка отключена.','MailProxy starts on 127.0.0.1:2525–2545 with forwarding disabled.'));
   Mail.Add(T('Почтовый домен (example.org)','Mail domain (example.org)'),False);
   Mail.Add(T('DNS-имя шлюза (gateway.example.org)','Gateway FQDN (gateway.example.org)'),False);
   Mail.Values[0]:=ParamVal('DOMAIN','');
@@ -139,12 +140,12 @@ begin
 end;
 function UpdateReadyMemo(Space,NL,A,B,C,D,E,F:String):String;
 begin
- Result:='MailProxy 0.2.2   •   C:\MailProxy'+NL+NL+Mail.Values[0]+'   /   '+Mail.Values[1]+NL+
- 'SMTP   127.0.0.1:2525   •   '+T('тестовый режим','staging')+NL+
+ Result:='MailProxy 0.2.3   •   C:\MailProxy'+NL+NL+Mail.Values[0]+'   /   '+Mail.Values[1]+NL+
+ 'SMTP   127.0.0.1:2525–2545   •   '+T('тестовый режим','staging')+NL+
  'STARTTLS   '+Relay.Values[1]+'   ('+Relay.Values[0]+':'+Relay.Values[2]+')'+NL+
  T('Порог спама   ','Spam threshold   ')+Relay.Values[3]+NL;
  if Mode.SelectedValueIndex=1 then Result:=Result+'https://'+Web.Values[0]+':'+Web.Values[2]+'/   ('+Web.Values[1]+')'+NL;
- Result:=Result+NL+T('Обновление баз каждые 15 минут. Правила брандмауэра не изменяются.','Lists refresh every 15 minutes. Firewall rules remain unchanged.');
+ Result:=Result+NL+T('Группа MailProxy Administrators создаётся в домене при наличии прав Domain Admins, иначе локально. Добавьте в неё операторов после установки.','MailProxy Administrators is created in AD for Domain Admins, otherwise locally. Add operators after setup.');
 end;
 function RunPS(Script,Args:String):Boolean;
 var Code:Integer;
@@ -177,3 +178,4 @@ procedure CurUninstallStepChanged(Step:TUninstallStep);
 begin
  if Step=usUninstall then if not RunPS('Remove.ps1','') then RaiseException('MailProxy cleanup failed');
 end;
+

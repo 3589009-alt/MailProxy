@@ -82,7 +82,7 @@ pub fn snapshot(c: &Config) -> Result<()> {
         *stats.entry(j.status.clone()).or_default() += 1;
     }
     let history = fs::read_to_string("data/actions.log").unwrap_or_default();
-    let view = json!({"at":now(),"version":env!("CARGO_PKG_VERSION"),"stage":c.stage,"server":format!("{}:{}",c.relay,c.port),"threshold":c.threshold,
+    let view = json!({"revision":c.revision,"at":now(),"version":env!("CARGO_PKG_VERSION"),"stage":c.stage,"server":format!("{}:{}",c.relay,c.port),"threshold":c.threshold,
  "aliases":directory().map(|d|d.len()).unwrap_or_default(),"av":fresh("rules/av.ok",3600).is_ok(),"drop":fresh("rules/drop.json",259200).is_ok(),
  "domains":fresh("rules/disposable.txt",172800).is_ok(),"stats":stats,"denied":denied()?,"actions":history.lines().rev().take(12).collect::<Vec<_>>(),
  "jobs":all.iter().filter(|j|j.status!="delivered").take(1500).chain(all.iter().filter(|j|j.status=="delivered").take(500)).collect::<Vec<_>>()});

@@ -30,6 +30,7 @@ use windows_service::{
 };
 mod auth;
 mod dashboard;
+mod settings;
 mod smtp;
 static STOP: AtomicBool = AtomicBool::new(false);
 static LOG: Mutex<()> = Mutex::new(());
@@ -49,6 +50,8 @@ struct Config {
     domains: Vec<String>,
     limit: usize,
     threshold: u32,
+    #[serde(skip)]
+    revision: String,
     deny: Vec<String>,
     allow: Vec<String>,
     phrases: Vec<String>,
@@ -120,7 +123,22 @@ fn directory() -> Result<Directory> {
     Ok(serde_json::from_slice(&fs::read("rules/users.json")?)?)
 }
 fn cfg() -> Result<Config> {
-    Ok(serde_json::from_slice(&fs::read("config.json")?)?)
+    let mut c: Config = serde_json::from_slice(&fs::read("config.json")?)?;
+    c.revision = "base".into();
+    if let Some(record) = settings::read()? {
+        c.revision = record.revision;
+        let v = record.values;
+        c.relay = v.relay.to_string();
+        c.relay_name = v.relay_name;
+        c.port = v.port;
+        c.limit = v.limit;
+        c.threshold = v.threshold;
+        c.allow = v.allow;
+        c.deny = v.deny;
+        c.phrases = v.phrases;
+        c.peers = v.peers;
+    }
+    Ok(c)
 }
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -544,10 +562,10 @@ fn run() -> Result<()> {
         fs::read_to_string("rules/password")?.trim(),
     )?)?);
     log(format!("started {} stage={}", c.listen, c.stage));
-    let cc = c.clone();
+
     thread::spawn(move || {
         while !STOP.load(Relaxed) {
-            if let Err(e) = cycle(&cc) {
+            if let Err(e) = cfg().and_then(|current| cycle(&current)) {
                 log(format!("worker {e:#}"))
             }
             thread::sleep(Duration::from_secs(10))
@@ -558,6 +576,10 @@ fn run() -> Result<()> {
         for listener in &listeners {
             match listener.accept() {
                 Ok((mut s, remote)) => {
+                    let Ok(c) = cfg() else {
+                        let _ = s.write_all(b"451 Configuration unavailable\r\n");
+                        continue;
+                    };
                     if !remote.ip().is_loopback() && !c.peers.contains(&remote.ip()) {
                         continue;
                     }
@@ -565,7 +587,7 @@ fn run() -> Result<()> {
                         let _ = s.write_all(b"421 Busy\r\n");
                         continue;
                     }
-                    let (c, t, n) = (c.clone(), tls.clone(), n.clone());
+                    let (c, t, n) = (c, tls.clone(), n.clone());
                     n.fetch_add(1, Relaxed);
                     thread::spawn(move || {
                         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

@@ -30,9 +30,9 @@ $PortalHost|Set-Content web.host -Encoding ascii
 $Port|Set-Content web.port -Encoding ascii
 New-Item web-log,commands -ItemType Directory -Force|Out-Null
 icacls . /grant 'NT SERVICE\MailProxyWeb:(RX)';Check-Exit
-foreach($p in 'portal.exe','web.port','web.host'){icacls $p /grant 'NT SERVICE\MailProxyWeb:RX';Check-Exit}
+foreach($p in 'portal.exe','web.port','web.host','admin.sid','domain.sid','config.json'){icacls $p /grant 'NT SERVICE\MailProxyWeb:RX';Check-Exit}
 icacls reports /grant 'NT SERVICE\MailProxyWeb:(OI)(CI)RX';Check-Exit
-foreach($p in 'commands','web-log'){icacls $p /grant 'NT SERVICE\MailProxyWeb:(OI)(CI)M';Check-Exit}
+foreach($p in 'commands','web-log','settings'){icacls $p /grant 'NT SERVICE\MailProxyWeb:(OI)(CI)M';Check-Exit}
 
 netsh.exe http add sslcert "ipport=$ipport" "certhash=$Thumbprint" 'appid={30a22b6e-0692-4863-91c3-66fa9b304b8e}' certstorename=MY
 Check-Exit
@@ -44,4 +44,5 @@ Start-Service MailProxyWeb
 Start-Sleep -Seconds 3
 if((Get-Service MailProxyWeb).Status -ne 'Running'){throw 'Check web-log'}
 .\Shortcuts.ps1 -PortalHost $PortalHost -Port $Port
+
 
