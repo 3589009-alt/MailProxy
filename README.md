@@ -1,33 +1,82 @@
-# MailProxy 0.2.2 для Windows x64
+# MailProxy 0.2.2 · Windows x64
+
+[English](#english) · [Русский](#русский) · [Download / Скачать](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.2)
+
+## English
+
+MailProxy is a Rust SMTP gateway for Windows Server and Exchange. It checks recipients against Active Directory, scores incoming mail for spam, and scans attachments with Microsoft Defender. It queues messages for delivery over STARTTLS.
+
+Users sign in with their Windows accounts to see their own mail history. Administrators can review quarantined messages and release them from a separate HTTP.sys web portal. The portal runs without IIS.
+
+### Install on a new server
+
+Use a domain-joined Windows x64 server with Windows PowerShell 5.1, working DNS, access to Active Directory and outbound HTTPS. Microsoft Defender must be active with current signatures and `MpCmdRun.exe` under `Platform\CurrentVersion`. Review the terms for Spamhaus DROP and disposable-email-domains. The installer downloads these lists separately.
+
+1. Download **MailProxy-0.2.2-win64.zip** and its SHA-256 file from the [release page](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.2). Verify the checksum, extract the archive to a separate directory, and open that directory in an elevated Windows PowerShell session. Check that your script policy allows the reviewed scripts. Substitute your domain and gateway host name.
+
+   ```powershell
+   .\Install.ps1 -Domain example.org -Gateway gateway.example.org
+   ```
+
+2. The installer creates `C:\MailProxy`, the MailProxy service, and a scheduled task called MailProxy-Refresh that runs as SYSTEM every 15 minutes. It stops if it detects an existing installation. **Staging mode listens only on 127.0.0.1:2525, requires STARTTLS, and does not forward mail.** After the first update, check `rules\updates.log` and `rules\av.ok`, then run these commands.
+
+   ```powershell
+   Set-Location C:\MailProxy
+   .\mailproxy.exe status
+   ```
+
+3. For the portal, configure DNS and install a trusted certificate with the exact DNS name and a private key in `LocalMachine\My`. Replace the sample IPv4 address and thumbprint with your own. Choose port 8443 or 8444.
+
+   ```powershell
+   .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.20 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
+   ```
+
+MailProxyWeb serves the user journal at `https://gateway.example.org:8443/` and the admin panel at `/admin`. The script adds Start menu shortcuts for all users. Only local administrators can use the admin panel. Both installation scripts support `-WhatIf` and leave firewall rules unchanged.
+
+### Enable forwarding
+
+Back up the installation. Replace the test SMTP certificate in `rules\server.pfx` and its password in `rules\password` (UTF-8 without BOM). In `config.json`, set `relay` to the destination IP, `relay_name` to the DNS name on its certificate, and configure `port`, `domains`, and the allowed source addresses in `peers`. For a separate listener, set `private_listen` to a private IPv4 address and port.
+
+Restrict inbound access at the firewall. Verify that the receive connector trusts only the gateway IP, supports STARTTLS, and presents a trusted certificate. Check recipient data and filter updates. Then set `stage` to `false`, restart MailProxy, and verify delivery with a test message. Messages received during staging are never forwarded automatically.
+
+Monitor disk usage in `data`, `reports`, and `web-log`. These directories contain mail data. To shut down MailProxy, stop both services and disable MailProxy-Refresh. Back up the queue and configuration before removing services, HTTP.sys bindings, or files. Installation errors require manual cleanup.
+
+### Build from source
+
+On Windows x64 with stable Rust (edition 2024), run `cargo test --release --locked` and `cargo build --release --locked`. Copy `mailproxy.exe` and `portal.exe` from `target\release` into the directory containing `Install.ps1`. The included `config.json` is an example. Keep production settings and mail data outside the source tree.
+
+---
+
+## Русский
 
 SMTP-шлюз на Rust с проверкой адресов по Active Directory, фильтрацией спама, проверкой вложений Microsoft Defender и очередью доставки через STARTTLS. В личном журнале видны записи текущего пользователя Windows. Администратор может управлять карантином через отдельную службу HTTP.sys. IIS не требуется.
 
-## Новая установка
+### Новая установка
 
 Нужны доменный сервер Windows x64, Windows PowerShell 5.1, активный Defender с актуальными базами и MpCmdRun.exe в Platform\CurrentVersion, доступ к AD, DNS и HTTPS. Проверьте условия использования Spamhaus DROP и списка disposable-email-domains. Базы в архив не входят.
 
-1. Сверьте SHA-256, распакуйте ZIP в отдельную папку, откройте её в Windows PowerShell от администратора. Убедитесь, что политика разрешает запуск проверенных сценариев. Подставьте свой домен и имя шлюза.
+1. Скачайте **MailProxy-0.2.2-win64.zip** и файл SHA-256 со [страницы выпуска](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.2). Сверьте SHA-256, распакуйте ZIP в отдельную папку, откройте её в Windows PowerShell от администратора. Убедитесь, что политика разрешает запуск проверенных сценариев. Подставьте свой домен и имя шлюза.
 
-    .\Install.ps1 -Domain example.org -Gateway gateway.example.org
+       .\Install.ps1 -Domain example.org -Gateway gateway.example.org
 
 2. Установщик создаёт C:\MailProxy, службу MailProxy и задание MailProxy-Refresh от SYSTEM каждые 15 минут. Существующую установку не обновляет. Тестовый режим слушает только 127.0.0.1 на порту 2525, требует STARTTLS и не пересылает письма. Проверьте rules\updates.log, rules\av.ok и после первого обновления выполните следующие команды.
 
-    cd C:\MailProxy
-    .\mailproxy.exe status
+       cd C:\MailProxy
+       .\mailproxy.exe status
 
 3. Для портала подготовьте DNS и доверенный сертификат с точным DNS-именем и закрытым ключом в LocalMachine\My. Укажите свой локальный IPv4 и отпечаток сертификата вместо примеров. Допустимы порты 8443 и 8444.
 
-    .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.20 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
+       .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.20 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
 
 Служба MailProxyWeb создаёт интерфейс https://gateway.example.org:8443/ и /admin. Установщик добавляет ярлыки в общее меню «Пуск». Для входа используется проверка подлинности Windows. Администрирование доступно локальным администраторам. Оба установочных сценария поддерживают -WhatIf. Правила брандмауэра не меняются.
 
-## Перед включением пересылки
+### Перед включением пересылки
 
 Сделайте резервную копию. Замените тестовый сертификат SMTP в rules\server.pfx и его пароль в rules\password (UTF-8 без BOM) на собственные. В config.json задайте relay (IP сервера), relay_name (DNS-имя в его сертификате), port, domains и адреса разрешённых источников peers. Для отдельного входа задайте private_listen с частным IPv4 и портом. Ограничьте вход брандмауэром. Проверьте, что принимающий коннектор доверяет только IP шлюза, поддерживает STARTTLS и предъявляет доверенный сертификат. Проверьте адреса и доступность баз. Только после этого установите stage в false, перезапустите MailProxy и проверьте доставку тестового письма. Сообщения из тестового режима автоматически не отправляются.
 
 Контролируйте рост папок data, reports и web-log. Они содержат почтовые данные. Для отключения остановите обе службы и отключите задание MailProxy-Refresh. Перед удалением служб, привязок HTTP.sys и файлов сохраните очередь и конфигурацию. Автоматического отката при ошибке установки нет.
 
-## Сборка из исходников
+### Сборка из исходников
 
 На Windows x64 с Rust stable (edition 2024) выполните cargo test --release --locked и cargo build --release --locked. Для установки скопируйте mailproxy.exe и portal.exe из target\release в папку с Install.ps1. В комплекте используется пример config.json. Храните рабочие данные и настройки отдельно от исходного дерева.
 
