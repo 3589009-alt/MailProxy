@@ -8,6 +8,11 @@ use std::{
 const CURRENT: &str = "settings/current.json";
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Options {
+    pub host: String,
+    pub domains: Vec<String>,
+    pub listen: std::net::SocketAddr,
+    pub private_listen: Option<std::net::SocketAddr>,
+    pub stage: bool,
     pub relay: Ipv4Addr,
     pub relay_name: String,
     pub port: u16,
@@ -25,8 +30,46 @@ pub struct Record {
     pub revision: String,
     pub values: Options,
 }
+fn dns(name: &str) -> bool {
+    name.len() <= 253
+        && name.contains('.')
+        && name.parse::<IpAddr>().is_err()
+        && name.split('.').all(|s| {
+            (1..=63).contains(&s.len())
+                && !s.starts_with('-')
+                && !s.ends_with('-')
+                && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
+}
 impl Options {
     pub fn validate(&self) -> Result<()> {
+        ensure!(
+            dns(&self.host),
+            "Укажите полное DNS-имя шлюза, например gateway.example.org."
+        );
+        ensure!(
+            (1..=128).contains(&self.domains.len()) && self.domains.iter().all(|d| dns(d)),
+            "Укажите от 1 до 128 почтовых доменов без @ и пробелов."
+        );
+        ensure!(
+            self.listen.ip().is_loopback() && self.listen.port() != 0,
+            "Локальный SMTP требует адрес loopback и ненулевой порт."
+        );
+        if let Some(a) = self.private_listen {
+            ensure!(
+                matches!(a.ip(),IpAddr::V4(ip) if ip.is_private()) && a.port() != 0,
+                "Для сетевого SMTP укажите частный IPv4 и порт."
+            );
+            ensure!(
+                self.stage || !self.peers.is_empty(),
+                "Добавьте разрешённые IP источников SMTP."
+            );
+        }
+        ensure!(
+            ![Some(self.listen), self.private_listen]
+                .contains(&Some((self.relay, self.port).into())),
+            "Маршрут доставки совпадает с адресом приёма."
+        );
         ensure!(
             self.port > 0
                 && !self.relay.is_unspecified()
@@ -34,18 +77,7 @@ impl Options {
                 && !self.relay.is_broadcast(),
             "Укажите IPv4 и порт сервера доставки."
         );
-        ensure!(
-            self.relay_name.len() <= 253
-                && self.relay_name.contains('.')
-                && self
-                    .relay_name
-                    .split('.')
-                    .all(|s| (1..=63).contains(&s.len())
-                        && !s.starts_with('-')
-                        && !s.ends_with('-')
-                        && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')),
-            "Укажите корректное DNS-имя для TLS."
-        );
+        ensure!(dns(&self.relay_name), "Укажите корректное DNS-имя для TLS.");
         ensure!(
             (1..=100).contains(&self.threshold) && (1024..=104857600).contains(&self.limit),
             "Проверьте порог и размер письма."
@@ -90,13 +122,49 @@ pub fn read() -> Result<Option<Record>> {
     if !Path::new(CURRENT).try_exists()? {
         return Ok(None);
     }
-    let rec: Record = serde_json::from_slice(&fs::read(CURRENT)?)?;
-    rec.values.validate()?;
+    let rec = decode(&fs::read(CURRENT)?, &fs::read("config.json")?)?;
     Ok(Some(rec))
+}
+fn decode(bytes: &[u8], base: &[u8]) -> Result<Record> {
+    let mut data: serde_json::Value = serde_json::from_slice(bytes)?;
+    let b: serde_json::Value = serde_json::from_slice(base)?;
+    for key in ["host", "domains", "listen", "stage", "private_listen"] {
+        if data["values"].get(key).is_none() {
+            data["values"][key] = b[key].clone();
+        }
+    }
+    let rec: Record = serde_json::from_value(data)?;
+    rec.values.validate()?;
+    Ok(rec)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn migration() {
+        let base = include_bytes!("../config.json");
+        let mut old: serde_json::Value = serde_json::from_slice(base).unwrap();
+        for k in ["host", "domains", "listen", "stage"] {
+            old.as_object_mut().unwrap().remove(k);
+        }
+        old["threshold"] = 9.into();
+        let r = decode(
+            &serde_json::to_vec(&serde_json::json!({"revision":"old","values":old})).unwrap(),
+            base,
+        )
+        .unwrap();
+        assert_eq!(r.values.host, "gateway.example.org");
+        assert_eq!(r.values.threshold, 9);
+        let mut v = r.values;
+        v.host = "bad\r\n.test".into();
+        assert!(v.validate().is_err());
+        v.host = "smtp.example.org".into();
+        v.private_listen = Some("0.0.0.0:25".parse().unwrap());
+        assert!(v.validate().is_err());
+        v.private_listen = None;
+        v.domains = vec!["*.org".into()];
+        assert!(v.validate().is_err());
+    }
     #[test]
     fn limits() {
         let mut v: Options = serde_json::from_str(include_str!("../config.json")).unwrap();

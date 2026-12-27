@@ -128,6 +128,11 @@ fn cfg() -> Result<Config> {
     if let Some(record) = settings::read()? {
         c.revision = record.revision;
         let v = record.values;
+        c.host = v.host;
+        c.domains = v.domains;
+        c.listen = v.listen.to_string();
+        c.private_listen = v.private_listen;
+        c.stage = v.stage;
         c.relay = v.relay.to_string();
         c.relay_name = v.relay_name;
         c.port = v.port;
@@ -537,26 +542,56 @@ fn admin(action: &str, id: &str) -> Result<()> {
     }
     j.store()
 }
+fn bind_all(c: &Config, old: &[TcpListener]) -> Result<Vec<TcpListener>> {
+    let local = c.listen.parse::<std::net::SocketAddr>()?;
+    ensure!(
+        local.ip().is_loopback() && local.port() != 0,
+        "invalid loopback"
+    );
+    let mut endpoints = vec![local];
+    if !c.stage {
+        if let Some(a) = c.private_listen {
+            ensure!(
+                !c.peers.is_empty()
+                    && matches!(a.ip(),IpAddr::V4(ip) if ip.is_private())
+                    && a.port() != 0,
+                "invalid private listener"
+            );
+            endpoints.push(a);
+        }
+    }
+    endpoints
+        .into_iter()
+        .map(|addr| {
+            if let Some(l) = old.iter().find(|l| l.local_addr().ok() == Some(addr)) {
+                return Ok(l.try_clone()?);
+            }
+            let l = TcpListener::bind(addr)?;
+            l.set_nonblocking(true)?;
+            Ok(l)
+        })
+        .collect()
+}
+#[test]
+fn keep_listener_on_failure() {
+    let mut c: Config = serde_json::from_str(include_str!("../config.json")).unwrap();
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    c.listen = l.local_addr().unwrap().to_string();
+    let old = vec![l];
+    let reused = bind_all(&c, &old).unwrap();
+    let busy = TcpListener::bind("127.0.0.1:0").unwrap();
+    c.listen = busy.local_addr().unwrap().to_string();
+    assert!(bind_all(&c, &old).is_err());
+    assert_eq!(
+        old[0].local_addr().unwrap(),
+        reused[0].local_addr().unwrap()
+    );
+}
 fn run() -> Result<()> {
     let c = Arc::new(cfg()?);
-    ensure!(
-        !c.stage || c.listen.parse::<std::net::SocketAddr>()?.ip().is_loopback(),
-        "staging must be local"
-    );
-    let mut listeners = vec![TcpListener::bind(&c.listen)?];
-    if let Some(addr) = c.private_listen {
-        ensure!(
-            !c.stage
-                && !c.peers.is_empty()
-                && matches!(addr.ip(),IpAddr::V4(ip) if ip.is_private()),
-            "invalid private listener"
-        );
-        listeners.push(TcpListener::bind(addr)?);
-    }
-    for l in &listeners {
-        l.set_nonblocking(true)?;
-        log(format!("bound {}", l.local_addr()?))
-    }
+    let mut listeners = bind_all(&c, &[])?;
+    let active = Arc::new(std::sync::RwLock::new(c.clone()));
+    let worker = active.clone();
     let tls = Arc::new(TlsAcceptor::new(Identity::from_pkcs12(
         &fs::read("rules/server.pfx")?,
         fs::read_to_string("rules/password")?.trim(),
@@ -565,21 +600,42 @@ fn run() -> Result<()> {
 
     thread::spawn(move || {
         while !STOP.load(Relaxed) {
-            if let Err(e) = cfg().and_then(|current| cycle(&current)) {
+            if let Err(e) = cycle(&worker.read().unwrap().clone()) {
                 log(format!("worker {e:#}"))
             }
             thread::sleep(Duration::from_secs(10))
         }
     });
     let n = Arc::new(AtomicUsize::new(0));
+    let mut last = std::time::Instant::now();
+    let mut failed = false;
     while !STOP.load(Relaxed) {
+        if last.elapsed() >= Duration::from_secs(1) {
+            last = std::time::Instant::now();
+            let update = (|| -> Result<()> {
+                let next = cfg()?;
+                if next.revision != active.read().unwrap().revision {
+                    let ready = bind_all(&next, &listeners)?;
+                    listeners = ready;
+                    log(format!("applied {}", next.revision));
+                    *active.write().unwrap() = Arc::new(next);
+                }
+                Ok(())
+            })();
+            match update {
+                Ok(()) => failed = false,
+                Err(e) => {
+                    if !failed {
+                        log(format!("reload failed {e:#}"));
+                    }
+                    failed = true;
+                }
+            }
+        }
         for listener in &listeners {
             match listener.accept() {
                 Ok((mut s, remote)) => {
-                    let Ok(c) = cfg() else {
-                        let _ = s.write_all(b"451 Configuration unavailable\r\n");
-                        continue;
-                    };
+                    let c = active.read().unwrap().clone();
                     if !remote.ip().is_loopback() && !c.peers.contains(&remote.ip()) {
                         continue;
                     }

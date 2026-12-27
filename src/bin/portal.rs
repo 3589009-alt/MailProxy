@@ -420,8 +420,8 @@ fn current() -> Result<settings::Record> {
     })
 }
 fn config_json() -> Result<String> {
-    let b: serde_json::Value = serde_json::from_slice(&fs::read("config.json")?)?;
     let saved = current()?;
+    let b = serde_json::to_value(&saved.values)?;
     let applied = fs::read("reports/console.json")
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
@@ -449,6 +449,12 @@ fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
     if next.revision != old.revision {
         return Ok((409, "Настройки уже изменились. Обновите страницу.".into()));
     }
+    next.values.host.make_ascii_lowercase();
+    let mut seen = std::collections::HashSet::new();
+    next.values.domains.retain_mut(|d| {
+        d.make_ascii_lowercase();
+        seen.insert(d.clone())
+    });
     for address in next.values.allow.iter_mut().chain(&mut next.values.deny) {
         address.make_ascii_lowercase()
     }
@@ -460,6 +466,20 @@ fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
     }
     if old.values == next.values {
         return Ok((200, old.revision));
+    }
+    let endpoints = |v: &settings::Options| {
+        [
+            Some(v.listen),
+            if v.stage { None } else { v.private_listen },
+        ]
+    };
+    for ep in endpoints(&next.values).into_iter().flatten() {
+        if !endpoints(&old.values).contains(&Some(ep)) && std::net::TcpListener::bind(ep).is_err() {
+            return Ok((
+                400,
+                format!("Адрес {ep} недоступен или порт занят. Настройки не изменены."),
+            ));
+        }
     }
     next.revision = uuid::Uuid::new_v4().to_string();
     replace("previous", &old)?;

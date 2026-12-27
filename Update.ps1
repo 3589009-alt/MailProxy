@@ -18,6 +18,11 @@ try{
  $s.PageSize=500
  foreach($k in 'proxyaddresses','objectsid','objectclass','useraccountcontrol','msexchrecipienttypedetails'){[void]$s.PropertiesToLoad.Add($k)}
  $domains=@((Get-Content config.json -Raw -Encoding UTF8|ConvertFrom-Json).domains)
+ $override='settings\current.json'
+ if(Test-Path $override){
+  $mailDomains=(Get-Content $override -Raw -Encoding UTF8|ConvertFrom-Json).values.domains
+  if($mailDomains){$domains=@($mailDomains)}
+ }
  $users=@{}
  foreach($obj in $s.FindAll()){
   $p=$obj.Properties;$sid=''
@@ -47,6 +52,7 @@ try{
  }
 }catch{Write-Failure $_}
 if((Get-MpComputerStatus).AntivirusSignatureLastUpdated -lt (Get-Date).AddHours(-24)){try{Update-MpSignature}catch{Write-Failure $_}}
+
 
 
 

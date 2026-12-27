@@ -10,10 +10,12 @@ async function get(){
 function render(data){
  saved=data.config;
  for(const [k,v] of Object.entries(saved.values)){
-  by(k).value=Array.isArray(v)?v.join('\n'):k==='limit'?v/1048576:v
+  if(k==='stage'){by(k).checked=v;continue}
+  by(k).value=Array.isArray(v)?v.join('\n'):k==='limit'?v/1048576:(v??"")
  }
+ by('portal').textContent='Портал · '+location.origin+'.';
  by('mode').textContent=data.stage?'Тестовый режим':'Пересылка включена';
- by('meta').textContent=[data.host,data.domains.join(', '),'Приём SMTP · '+[data.listen,data.private].filter(Boolean).join(' и ')].join('   /   ');
+ by('meta').textContent=[data.host,data.domains.join(', '),'Приём SMTP · '+[data.listen,data.stage?null:data.private].filter(Boolean).join(' и ')].join('   /   ');
  const h=data.status;
  by('health').textContent=h?['Defender · '+(h.av?'готов':'требует проверки'),'Spamhaus · '+(h.drop?'актуально':'требует проверки'),'Адресов в AD · '+h.aliases,'Сводка · '+new Date(h.at*1000).toLocaleString('ru-RU')].join('    /    '):'Сводка ещё не готова';
  by('fields').disabled=false;dirty=false;by('save').disabled=true;
@@ -28,9 +30,9 @@ by('form').onsubmit=async e=>{
  const values={};
  for(const [k,v] of Object.entries(saved.values)){
   const s=by(k).value.trim();
-  values[k]=Array.isArray(v)?[...new Set(s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))]:k==='limit'?Math.round(Number(s)*1048576):typeof v==='number'?Number(s):s
+  values[k]=k==="stage"?by(k).checked:k==="private_listen"?(s||null):Array.isArray(v)?[...new Set(s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))]:k==='limit'?Math.round(Number(s)*1048576):typeof v==='number'?Number(s):s
  }
- if(['relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm('Изменится маршрут доставки или доступ к SMTP. Применить настройки ко всем новым подключениям и следующей обработке очереди?'))return;
+ if(['stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen||'отключён'))+'\nПрименить изменения SMTP?'))return;
  by('fields').disabled=true;by('save').disabled=true;by('cancel').disabled=true;status('Сохранение…');
  try{
   const res=await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json','X-MailProxy':'1'},body:JSON.stringify({revision:saved.revision,values})});
@@ -48,3 +50,4 @@ by('form').onsubmit=async e=>{
  finally{by('fields').disabled=false;by('save').disabled=!dirty;by('cancel').disabled=false}
 };
 load();
+

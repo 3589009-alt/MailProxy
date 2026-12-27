@@ -1,7 +1,7 @@
 [Setup]
 AppId=MailProxyGateway
 AppName=MailProxy
-AppVersion=0.2.3
+AppVersion=0.2.4
 AppPublisher=KMV Admin
 AppPublisherURL=https://kmadmin.ru/#mailproxy
 DefaultDirName={autopf}\MailProxy Setup
@@ -15,10 +15,10 @@ WizardStyle=modern
 WizardSizePercent=115
 DisableWelcomePage=no
 OutputDir=out
-OutputBaseFilename=MailProxy-0.2.3-Setup
+OutputBaseFilename=MailProxy-0.2.4-Setup
 Compression=lzma2
 SolidCompression=yes
-VersionInfoVersion=0.2.3.0
+VersionInfoVersion=0.2.4.0
 #ifdef SIGNED
 SignTool=kmv
 SignedUninstaller=yes
@@ -140,7 +140,7 @@ begin
 end;
 function UpdateReadyMemo(Space,NL,A,B,C,D,E,F:String):String;
 begin
- Result:='MailProxy 0.2.3   •   C:\MailProxy'+NL+NL+Mail.Values[0]+'   /   '+Mail.Values[1]+NL+
+ Result:='MailProxy 0.2.4   •   C:\MailProxy'+NL+NL+Mail.Values[0]+'   /   '+Mail.Values[1]+NL+
  'SMTP   127.0.0.1:2525–2545   •   '+T('тестовый режим','staging')+NL+
  'STARTTLS   '+Relay.Values[1]+'   ('+Relay.Values[0]+':'+Relay.Values[2]+')'+NL+
  T('Порог спама   ','Spam threshold   ')+Relay.Values[3]+NL;
@@ -178,4 +178,5 @@ procedure CurUninstallStepChanged(Step:TUninstallStep);
 begin
  if Step=usUninstall then if not RunPS('Remove.ps1','') then RaiseException('MailProxy cleanup failed');
 end;
+
 
