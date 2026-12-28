@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MailProxy · Настройки</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#142e47;background:#f3f6f9;font:15px/1.5 "Segoe UI",sans-serif}nav{background:#102c45;color:white}main,nav div,footer div{max-width:1050px;margin:auto;padding:20px}nav div,footer div,header{display:flex;align-items:center;gap:20px;flex-wrap:wrap}nav b,footer output,h1{margin-right:auto}nav a{color:#c1e7fa;text-decoration:none}a{color:#106295}h1{font-size:28px;margin-block:8px}h2{font-size:18px;margin:0 0 14px}fieldset{border:0;margin:0;padding:0;min-width:0}section{margin:16px 0;padding:22px;border:1px solid #d6e0e9;border-radius:12px;background:white}label{font-weight:600;display:block}input,textarea,button{font:inherit;border:1px solid #b8cbd9;border-radius:7px;padding:9px 12px;color:inherit;background:white}input,textarea{display:block;width:100%;margin-top:5px;font-weight:400}textarea{resize:vertical;min-height:110px}input:focus,textarea:focus{outline:2px solid #147f93}button{cursor:pointer}button[type=submit]{background:#086a76;color:white;border-color:#086a76}button:disabled{opacity:.55;cursor:default}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}p,small{color:#476078}p{margin:8px 0 14px}small{font-size:13px;font-weight:400}#mode{background:#dcebef;padding:6px 12px;border-radius:20px}footer{position:sticky;bottom:0;background:white;box-shadow:0 -4px 20px #16375512}output{color:#086a76;font-weight:600;flex:1 1 270px}output.error{color:#ad3028}#meta{overflow-wrap:anywhere}#health{font-size:14px}footer div{padding-block:14px}@media(max-width:600px){main,section,nav div{padding:14px}nav div,footer div{gap:10px}}
-input[type=checkbox]{width:auto;display:inline;margin-right:8px;accent-color:#00776a}#meta,output{overflow-wrap:anywhere}#domains{min-height:84px}small{font-weight:400}</style></head>
+input[type=checkbox]{width:auto;display:inline;margin-right:8px;accent-color:#00776a}#meta,output{overflow-wrap:anywhere}#domains{min-height:84px}small{font-weight:400}#system header{justify-content:space-between}#system h2{margin:0}#system select{display:block;width:100%;margin-top:5px;border:1px solid #b8cbd9;border-radius:7px;padding:10px;font:inherit;font-weight:400;background:white;color:inherit}#system label{margin:9px 0;min-width:0}#system .finger{font:13px/1.6 Consolas,monospace;overflow-wrap:anywhere}#system .sysTabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px 0;border-bottom:1px solid #dae3ec;margin-bottom:16px}#system button[aria-pressed=true],#system .apply,#ack{background:#086a76;color:white;border-color:#086a76}#system .apply{margin:12px 0}#system table{width:100%;border-collapse:collapse;table-layout:fixed}#system th,#system td{text-align:left;padding:9px 4px;overflow-wrap:anywhere;border-bottom:1px solid #dee6ed}#system th:nth-child(3){width:48%}#system hr{border:0;border-top:1px solid #dae3ec}#approve,#handover{background:#fff2cf;padding:12px;border-radius:8px;overflow-wrap:anywhere;margin:8px 0}#system output{overflow-wrap:anywhere}</style></head>
 <body><nav><div><b>MailProxy</b><a href="/admin">Журнал и карантин</a><a href="/">Моя почта</a></div></nav>
 <form id="form"><main><header><h1>Настройки шлюза</h1><span id="mode">Подключение…</span></header>
 <p id="meta"></p><fieldset disabled id="fields">
@@ -18,6 +18,33 @@ input[type=checkbox]{width:auto;display:inline;margin-right:8px;accent-color:#00
 <p>Письма с оценкой от порога и выше попадают в карантин. Чем ниже порог, тем строже фильтр.</p>
 <div class="grid"><label>Доверенные отправители<textarea id="allow" rows="5"></textarea><small>Послабление при успешных SPF и DMARC. Проверка Defender сохраняется.</small></label><label>Нежелательные отправители<textarea id="deny" rows="5"></textarea><small>+10 баллов за точное совпадение адреса.</small></label></div>
 <p>Указывайте по одному адресу в строке.</p><label>Фразы для проверки<textarea rows="6" id="phrases"></textarea><small>+3 балла за каждую найденную фразу. Одна фраза в строке.</small></label></section>
-<section><h2>Сертификаты, HTTPS и DNS</h2><p>Выберите сертификаты SMTP и HTTPS, настройте адрес и порт веб-панели или измените записи A, AAAA, MX, CNAME и TXT.</p><p><a href="mailproxy-admin:open">Открыть настройки сервера MailProxy ↗</a></p><small>Откройте ссылку на самом шлюзе и подтвердите запрос Windows. При удалённой работе войдите на сервер и выберите «Пуск → MailProxy → MailProxy — Сертификаты, HTTPS и DNS». Для изменения зоны нужны права на сервере DNS.</small></section><section><h2>Состояние шлюза</h2><div id="health"></div><p><span id="portal"></span>  Параметры этой формы имеют приоритет над config.json. Предыдущее сохранение хранится в settings\previous.json.</p></section>
-</fieldset></main><footer><div><output id="result" aria-live="polite">Загрузка…</output><button type="button" id="cancel">Отменить</button><button type="submit" id="save" disabled>Сохранить</button></div></footer></form><script src="/settings.js"></script></body></html>
+<section><h2>Состояние шлюза</h2><div id="health"></div><p><span id="portal"></span>  Параметры этой формы имеют приоритет над config.json. Предыдущее сохранение хранится в settings\previous.json.</p></section>
+</fieldset><section id="system">
+<header><h2>Сертификаты, HTTPS и DNS</h2><button id="sysReload" type="button">Обновить</button></header>
+<p><output id="sysStatus" aria-live="polite">Проверяем доступ…</output></p>
+<div id="approve" hidden><p>Проверьте адресную строку. Без подтверждения прежняя привязка вернётся через 90 секунд.</p><button id="ack" type="button">Подтвердить новый адрес HTTPS</button></div>
+<div id="handover" hidden><p>Дождитесь перезапуска портала. Откройте новый адрес и подтвердите доступ в течение 90 секунд.</p><a id="nextUrl" rel="noopener noreferrer" target="_blank"></a></div>
+<fieldset disabled id="systemFields">
+<div class="sysTabs"><button type="button" data-tab="webPage">HTTPS</button><button type="button" data-tab="certPage">Сертификаты</button><button type="button" data-tab="dnsPage">DNS · просмотр</button></div>
+<div id="webPage">
+<p id="activeWeb"></p><div class="grid"><label>Имя веб-портала<input id="webName" maxlength="253"></label><label>IPv4 шлюза<select id="webAddress"></select></label><label>Порт HTTPS<select id="webPort"><option>8443</option><option>8444</option></select></label></div>
+<label>Сертификат HTTPS<select id="webHash"></select></label><p class="finger" id="webDetail"></p>
+<small>Имя должно разрешаться в выбранный IPv4 и присутствовать в сертификате. Перед сменой порта проверьте доступ через брандмауэр.</small>
+<div><button type="button" class="apply" id="applyWeb">Применить HTTPS</button></div>
+</div>
+<div id="certPage" hidden>
+<p id="activeSmtp"></p><label>Сертификат входящего SMTP<select id="smtpHash"></select></label><p id="smtpDetail" class="finger"></p>
+<small>Нужен экспортируемый закрытый ключ. При активных соединениях замена отменяется.</small>
+<div><button type="button" class="apply" id="applySmtp">Применить SMTP</button></div>
+<hr><h3>Импорт сертификата</h3>
+<div class="grid"><label>PFX или P12 до 1 МиБ<input type="file" id="bundle" accept=".pfx,.p12"></label><label>Пароль файла<input id="unlock" type="password" maxlength="1024" autocomplete="new-password"></label><label>DNS-имя в сертификате<input id="bundleName" maxlength="253"></label></div>
+<label><input id="forSmtp" type="checkbox"> Разрешить экспорт ключа для SMTP</label>
+<p>Импорт в «Личное» локального компьютера. После импорта выберите сертификат для нужной службы. Существующие привязки сохранятся.</p>
+<button type="button" class="apply" id="importCert">Импортировать PFX</button>
+</div>
+<div id="dnsPage" hidden><p>Ответы внутреннего DNS через шлюз. Записи доступны только для чтения.</p>
+<div class="grid"><label>Зона<select id="dnsZone"></select></label><label>Имя в зоне<input id="dnsName" placeholder="@ или mail" maxlength="180"></label><label>Тип<select id="dnsType"><option>A</option><option>AAAA</option><option>MX</option><option>TXT</option><option>CNAME</option></select></label></div>
+<button type="button" id="dnsOne">Проверить имя</button> <button type="button" id="dnsAll">Основные записи</button>
+<p id="dnsTime"></p><table><thead><tr><th>Имя</th><th>Тип</th><th>Значение</th><th>TTL, с</th></tr></thead><tbody id="dnsRows"></tbody></table>
+</div></fieldset><small>Изменения в этом разделе применяются отдельными кнопками.</small></section></main><footer><div><output id="result" aria-live="polite">Загрузка…</output><button type="button" id="cancel">Отменить</button><button type="submit" id="save" disabled>Сохранить</button></div></footer></form><script src="/settings.js"></script></body></html>
 

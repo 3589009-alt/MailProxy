@@ -7,6 +7,13 @@ if(!(Test-Path "$PSScriptRoot\setup.id") -or !(Test-Path "$root\setup.id")){retu
 if((Get-Item $root).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'}
 if((Get-Content "$PSScriptRoot\setup.id" -Raw) -ne (Get-Content "$root\setup.id" -Raw)){throw 'Installation ID mismatch'}
 Set-Location $root
+if(Test-Path server.created){
+ $task=Get-ScheduledTask -TaskName MailProxy-Server -TaskPath '\' -ErrorAction Ignore
+ if($task -and $task.Actions.Arguments -like '*C:\MailProxy\Server.ps1'){
+  Stop-ScheduledTask -InputObject $task
+  Unregister-ScheduledTask -InputObject $task -Confirm:$false
+ }
+}
 if(Test-Path refresh.created){
  $task=Get-ScheduledTask -TaskName MailProxy-Refresh -TaskPath '\' -ErrorAction Ignore
  if($task -and $task.Actions.Arguments -like '*C:\MailProxy\Update.ps1'){
@@ -32,10 +39,6 @@ if(Test-Path url.created){
  }
 }
 if(Test-Path panel.created){
- $key="HKLM:\SOFTWARE\Classes\mailproxy-admin"
- if((Test-Path "$key\shell\open\command") -and (Get-Item "$key\shell\open\command").GetValue("") -eq '"C:\Program Files\MailProxy\MailProxy-Panel.exe" --infrastructure'){
-  Remove-Item -LiteralPath $key -Recurse -Force
- }
  $base=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) MailProxy
  $menu=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) MailProxy
  foreach($file in 'MailProxy — Сертификаты, HTTPS и DNS.lnk','Настройки MailProxy.lnk','MailProxy — Моя почта.lnk','Управление службами MailProxy.lnk'){
@@ -66,7 +69,7 @@ if(Test-Path staging.thumb){
   if($cert -and $cert.FriendlyName -eq 'MailProxy SMTP staging'){Remove-Item -LiteralPath $cert.PSPath -DeleteKey}
  }
 }
-foreach($file in 'mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcuts.ps1','Infrastructure.ps1'){
+foreach($file in 'mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcuts.ps1','Server.ps1','SetupServer.ps1'){
  if((Test-Path -LiteralPath $file) -and (Get-FileHash $file).Hash -eq (Get-FileHash "$PSScriptRoot\$file").Hash){Remove-Item -LiteralPath $file}
 }
 Remove-Item -LiteralPath "$PSScriptRoot\setup.id"

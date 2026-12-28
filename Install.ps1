@@ -61,7 +61,7 @@ if($PortalHost){& "$PSScriptRoot\Portal.ps1" -PortalHost $PortalHost -Address $A
 if(Test-Path (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) MailProxy)){throw 'Existing panel folder'}
 $srcPanel=Join-Path $PSScriptRoot panel.exe
 if(!(Test-Path $srcPanel -PathType Leaf)){throw 'Missing panel.exe'}
-$files='mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcuts.ps1','Infrastructure.ps1','README.md'
+$files='mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcuts.ps1','Server.ps1','SetupServer.ps1','README.md'
 foreach($file in $files){if(!(Test-Path "$PSScriptRoot\$file" -PathType Leaf)){throw "Missing $file"}}
 $c=Get-Content "$PSScriptRoot\config.json" -Raw -Encoding UTF8|ConvertFrom-Json
 $c.domains=@($Domain.ToLowerInvariant())

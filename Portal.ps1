@@ -46,3 +46,5 @@ if((Get-Service MailProxyWeb).Status -ne 'Running'){throw 'Check web-log'}
 .\Shortcuts.ps1 -PortalHost $PortalHost -Port $Port
 
 
+
+& C:\MailProxy\SetupServer.ps1

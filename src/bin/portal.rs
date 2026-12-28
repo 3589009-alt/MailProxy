@@ -324,6 +324,7 @@ unsafe fn respond(q: HANDLE, id: u64, status: u16, body: &str, mime: &str) -> Re
         b.StatusCode = status;
         let reason = match status {
             200 => "OK",
+            202 => "Accepted",
             401 => "Unauthorized",
             403 => "Forbidden",
             404 => "Not Found",
@@ -490,6 +491,62 @@ fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
     ));
     Ok((200, next.revision))
 }
+fn server_admin(u: &User) -> bool {
+    matches!(u.role, "administrator" | "domain-admin" | "local-admin")
+        || local_admin(&u.sid)
+        || fs::read_to_string("domain.sid").is_ok_and(|s| directory_member(s.trim(), &u.sid, true))
+}
+fn job_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit())
+}
+fn submit_system(u: &User, bytes: &[u8]) -> Result<String> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    let data: serde_json::Value = serde_json::from_slice(bytes)?;
+    let op = data["op"].as_str().unwrap_or("");
+    ensure!(matches!(
+        op,
+        "state" | "dns" | "smtp" | "https" | "import" | "confirm"
+    ));
+    ensure!(bytes.len() <= 16384 || op == "import");
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let mut payload = serde_json::to_vec(
+        &serde_json::json!({"sid":u.sid,"id":id,"time":chrono::Utc::now().timestamp(),"data":data}),
+    )?;
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: payload.len() as _,
+        pbData: payload.as_mut_ptr(),
+    };
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    let encrypted = unsafe {
+        ensure!(
+            CryptProtectData(
+                &input,
+                null(),
+                null(),
+                null(),
+                null(),
+                CRYPTPROTECT_LOCAL_MACHINE | CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out
+            ) != 0
+        );
+        let buf = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        LocalFree(out.pbData.cast());
+        buf
+    };
+    payload.fill(0);
+    let tmp = format!("system-in/{id}.tmp");
+    fs::write(&tmp, encrypted)?;
+    fs::rename(tmp, format!("system-in/{id}.job"))?;
+    log(&format!("system {} {op} {id}", u.sid));
+    Ok(id)
+}
+#[test]
+fn system_paths() {
+    assert!(job_id("1234567890abcdef1234567890abcdef"));
+    assert!(!job_id("../settings/current.json"));
+    assert!(!job_id("1234567890abcdef1234567890abcde/"));
+    assert!(!job_id(""));
+}
 unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
     unsafe {
         let b = &r.Base;
@@ -514,7 +571,29 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                 HTML,
             );
         }
+        let sys = path == "/system" || path.starts_with("/system/");
+        if sys && !server_admin(&u) {
+            return send(
+                403,
+                "Нужны права администратора сервера или домена.",
+                "text/plain; charset=utf-8",
+            );
+        }
         if b.Verb == HttpVerbGET {
+            if let Some(id) = path.strip_prefix("/system/") {
+                if !job_id(id) {
+                    return send(400, "Invalid id", HTML);
+                }
+                let mime = "application/json; charset=utf-8";
+                let Ok(s) = fs::read_to_string(format!("system-out/{id}.json")) else {
+                    return send(202, "{}", mime);
+                };
+                let v: serde_json::Value = serde_json::from_str(&s)?;
+                if v["sid"].as_str() != Some(u.sid.as_str()) {
+                    return send(403, "Forbidden", HTML);
+                }
+                return send(200, &s, mime);
+            }
             return match path.as_str() {
                 "/settings" => send(200, include_str!("../../web/settings.html"), HTML),
                 "/settings.js" => send(
@@ -545,7 +624,9 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                 _ => send(404, "Not found", HTML),
             };
         }
-        if b.Verb == HttpVerbPOST && (path.starts_with("/action/") || path == "/config") {
+        if b.Verb == HttpVerbPOST
+            && (path.starts_with("/action/") || path == "/config" || path == "/system")
+        {
             let mut marker = false;
             for i in 0..b.Headers.UnknownHeaderCount as usize {
                 let h = &*b.Headers.pUnknownHeaders.add(i);
@@ -557,7 +638,7 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                     marker = true
                 }
             }
-            if marker && path == "/config" {
+            if marker && (path == "/config" || path == "/system") {
                 let mime = "text/plain; charset=utf-8";
                 let header = &b.Headers.KnownHeaders[HttpHeaderContentLength as usize];
                 if header.pRawValue.is_null() {
@@ -570,7 +651,10 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                 .ok()
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or_default();
-                if !(1..=65536).contains(&len) {
+                if sys && len > 1_500_000 {
+                    return send(413, "До 1 МиБ на PFX.", mime);
+                }
+                if len == 0 || (!sys && len > 65536) {
                     return send(413, "Допустимо до 64 КБ.", mime);
                 }
                 let mut bytes = vec![0u8; len];
@@ -590,6 +674,18 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                         return send(400, "Ошибка чтения запроса", mime);
                     }
                     offset += n as usize;
+                }
+                if sys {
+                    let result = submit_system(&u, &bytes);
+                    bytes.fill(0);
+                    return match result {
+                        Ok(id) => send(202, &id, mime),
+                        Err(_) => send(
+                            400,
+                            "Не удалось передать запрос. Проверьте параметры и службу управления.",
+                            mime,
+                        ),
+                    };
                 }
                 return match store_config(&bytes, &u.sid) {
                     Ok((code, msg)) => send(code, &msg, mime),

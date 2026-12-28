@@ -221,12 +221,8 @@ fn main() {
             }
         }
         Some("--service-control") => control(),
-        Some("--infrastructure") => launch(
-            "runas",
-            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
-            r#"-NoProfile -STA -WindowStyle Hidden -File "C:\MailProxy\Infrastructure.ps1""#,
-        ),
-        Some(mode @ ("--web" | "--mail")) => {
+
+        Some(mode @ ("--web" | "--mail" | "--infrastructure")) => {
             let Some(dir) = std::env::current_exe()
                 .ok()
                 .and_then(|p| p.parent().map(|x| x.to_owned()))
@@ -246,7 +242,13 @@ fn main() {
                 msg("Сначала настройте портал / Configure the portal first");
                 return;
             }
-            let path = if mode == "--web" { "settings" } else { "" };
+            let path = if mode == "--infrastructure" {
+                "settings#system"
+            } else if mode == "--web" {
+                "settings"
+            } else {
+                ""
+            };
             launch("open", &format!("https://{host}:{port}/{path}"), "")
         }
         _ => control(),
