@@ -221,6 +221,11 @@ fn main() {
             }
         }
         Some("--service-control") => control(),
+        Some("--infrastructure") => launch(
+            "runas",
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+            r#"-NoProfile -STA -WindowStyle Hidden -File "C:\MailProxy\Infrastructure.ps1""#,
+        ),
         Some(mode @ ("--web" | "--mail")) => {
             let Some(dir) = std::env::current_exe()
                 .ok()

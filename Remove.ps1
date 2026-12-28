@@ -32,9 +32,13 @@ if(Test-Path url.created){
  }
 }
 if(Test-Path panel.created){
+ $key="HKLM:\SOFTWARE\Classes\mailproxy-admin"
+ if((Test-Path "$key\shell\open\command") -and (Get-Item "$key\shell\open\command").GetValue("") -eq '"C:\Program Files\MailProxy\MailProxy-Panel.exe" --infrastructure'){
+  Remove-Item -LiteralPath $key -Recurse -Force
+ }
  $base=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) MailProxy
  $menu=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) MailProxy
- foreach($file in 'Настройки MailProxy.lnk','MailProxy — Моя почта.lnk','Управление службами MailProxy.lnk'){
+ foreach($file in 'MailProxy — Сертификаты, HTTPS и DNS.lnk','Настройки MailProxy.lnk','MailProxy — Моя почта.lnk','Управление службами MailProxy.lnk'){
   $path=Join-Path $menu $file
   if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path}
  }
@@ -62,7 +66,7 @@ if(Test-Path staging.thumb){
   if($cert -and $cert.FriendlyName -eq 'MailProxy SMTP staging'){Remove-Item -LiteralPath $cert.PSPath -DeleteKey}
  }
 }
-foreach($file in 'mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcuts.ps1'){
+foreach($file in 'mailproxy.exe','portal.exe','Update.ps1','Portal.ps1','Shortcuts.ps1','Infrastructure.ps1'){
  if((Test-Path -LiteralPath $file) -and (Get-FileHash $file).Hash -eq (Get-FileHash "$PSScriptRoot\$file").Hash){Remove-Item -LiteralPath $file}
 }
 Remove-Item -LiteralPath "$PSScriptRoot\setup.id"

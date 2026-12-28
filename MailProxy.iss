@@ -1,7 +1,7 @@
 [Setup]
 AppId=MailProxyGateway
 AppName=MailProxy
-AppVersion=0.2.4
+AppVersion=0.2.5
 AppPublisher=KMV Admin
 AppPublisherURL=https://kmadmin.ru/#mailproxy
 DefaultDirName={autopf}\MailProxy Setup
@@ -15,10 +15,10 @@ WizardStyle=modern
 WizardSizePercent=115
 DisableWelcomePage=no
 OutputDir=out
-OutputBaseFilename=MailProxy-0.2.4-Setup
+OutputBaseFilename=MailProxy-0.2.5-Setup
 Compression=lzma2
 SolidCompression=yes
-VersionInfoVersion=0.2.4.0
+VersionInfoVersion=0.2.5.0
 #ifdef SIGNED
 SignTool=kmv
 SignedUninstaller=yes
@@ -38,6 +38,7 @@ Source: "Install.ps1"; DestDir: "{app}"
 Source: "Update.ps1"; DestDir: "{app}"
 Source: "Portal.ps1"; DestDir: "{app}"
 Source: "Shortcuts.ps1"; DestDir: "{app}"
+Source: "Infrastructure.ps1"; DestDir: "{app}"
 [Icons]
 Name: "{commonprograms}\MailProxy\MailProxy — README"; Filename: "{sys}\notepad.exe"; Parameters: """C:\MailProxy\README.md"""
 [Code]
@@ -140,7 +141,7 @@ begin
 end;
 function UpdateReadyMemo(Space,NL,A,B,C,D,E,F:String):String;
 begin
- Result:='MailProxy 0.2.4   •   C:\MailProxy'+NL+NL+Mail.Values[0]+'   /   '+Mail.Values[1]+NL+
+ Result:='MailProxy 0.2.5   •   C:\MailProxy'+NL+NL+Mail.Values[0]+'   /   '+Mail.Values[1]+NL+
  'SMTP   127.0.0.1:2525–2545   •   '+T('тестовый режим','staging')+NL+
  'STARTTLS   '+Relay.Values[1]+'   ('+Relay.Values[0]+':'+Relay.Values[2]+')'+NL+
  T('Порог спама   ','Spam threshold   ')+Relay.Values[3]+NL;

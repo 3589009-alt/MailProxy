@@ -9,7 +9,7 @@ if($PortalHost){
  $Port|Set-Content "$base\portal.port" -Encoding ascii
 }
 $ws=New-Object -ComObject WScript.Shell
-foreach($item in @(@('Настройки MailProxy','--web','MailProxy-Panel.exe'),@('MailProxy — Моя почта','--mail','MailProxy-Mail.exe'),@('Управление службами MailProxy','--service-control','MailProxy-Services.exe'))){
+foreach($item in @(@('MailProxy — Сертификаты, HTTPS и DNS','--infrastructure','MailProxy-Panel.exe'),@('Настройки MailProxy','--web','MailProxy-Panel.exe'),@('MailProxy — Моя почта','--mail','MailProxy-Mail.exe'),@('Управление службами MailProxy','--service-control','MailProxy-Services.exe'))){
  $exe=Join-Path $base $item[2]
  if(!(Test-Path -LiteralPath $exe -PathType Leaf)){throw "Missing $exe"}
  $path=Join-Path $d ($item[0]+'.lnk')
@@ -32,3 +32,10 @@ foreach($item in @(@('Настройки MailProxy','--web','MailProxy-Panel.exe
  "$path -> $exe $($item[1])"
 }
 
+$reg='HKLM:\SOFTWARE\Classes\mailproxy-admin'
+$cmd='"'+(Join-Path $base 'MailProxy-Panel.exe')+'" --infrastructure'
+if((Test-Path $reg) -and (Get-Item $reg).GetValue('') -ne 'URL:MailProxy Admin'){throw 'Protocol already in use'}
+New-Item "$reg\shell\open\command" -Force|Out-Null
+Set-Item $reg -Value 'URL:MailProxy Admin'
+New-ItemProperty $reg -Name 'URL Protocol' -Value '' -PropertyType String -Force|Out-Null
+Set-Item "$reg\shell\open\command" -Value $cmd
