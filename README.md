@@ -1,6 +1,6 @@
-# MailProxy 0.2.6 · Windows x64
+# MailProxy 0.2.8 · Windows x64
 
-[English](#english) · [Русский](#русский) · [Download / Скачать](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.6)
+[English](#english) · [Русский](#русский) · [Download / Скачать](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.8)
 
 ## English
 
@@ -10,7 +10,7 @@ Users sign in with their Windows accounts to see their own mail history. Adminis
 
 ### Windows setup wizard
 
-For a fresh installation, run **MailProxy-0.2.6-Setup.exe** as administrator. Enter the mail domain, gateway FQDN, relay IPv4, TLS certificate name, SMTP port and spam score threshold. Optionally configure HTTPS using an existing certificate. The gateway starts in local staging mode. The installation requirements below also apply to the wizard.
+For a fresh installation, run **MailProxy-0.2.8-Setup.exe** as administrator. Enter the mail domain, gateway FQDN, relay IPv4, TLS certificate name, SMTP port and spam score threshold. Optionally configure HTTPS using an existing certificate. The gateway starts in local staging mode. The installation requirements below also apply to the wizard.
 
 The installer is signed by KMV Admin using the kmadmin.ru certificate authority. Windows may show an unknown publisher on systems that do not trust this authority. Verify the SHA-256 checksum against the release. Setup does not install a root certificate. Uninstall through Windows Settings. The queue, configuration and logs remain in C:\MailProxy. Back them up before reinstalling.
 
@@ -18,7 +18,7 @@ The installer is signed by KMV Admin using the kmadmin.ru certificate authority.
 
 Use a domain-joined Windows x64 server with Windows PowerShell 5.1, working DNS, access to Active Directory and outbound HTTPS. Microsoft Defender must be active with current signatures and `MpCmdRun.exe` under `Platform\CurrentVersion`. Review the terms for Spamhaus DROP and disposable-email-domains. The installer downloads these lists separately.
 
-1. Download **MailProxy-0.2.6-win64.zip** and its SHA-256 file from the [release page](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.6). Verify the checksum, extract the archive to a separate directory, and open that directory in an elevated Windows PowerShell session. Check that your script policy allows the reviewed scripts. Substitute your domain and gateway host name.
+1. Download **MailProxy-0.2.8-win64.zip** and its SHA-256 file from the [release page](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.8). Verify the checksum, extract the archive to a separate directory, and open that directory in an elevated Windows PowerShell session. Check that your script policy allows the reviewed scripts. Substitute your domain and gateway host name.
 
    ```powershell
    .\Install.ps1 -Domain example.org -Gateway gateway.example.org
@@ -34,10 +34,14 @@ Use a domain-joined Windows x64 server with Windows PowerShell 5.1, working DNS,
 3. For the portal, configure DNS and install a trusted certificate with the exact DNS name and a private key in `LocalMachine\My`. Replace the sample IPv4 address and thumbprint with your own. Choose port 8443 or 8444.
 
    ```powershell
-   .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.60 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
+   .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.80 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
    ```
 
 MailProxyWeb serves the user journal at `https://gateway.example.org:8443/` and the admin panel at `/admin`. The script adds Start menu shortcuts for all users. Start menu shortcuts for all users open settings, personal mail history and service controls. Changing service state requires Windows administrator approval. Server administrators and Domain Admins retain portal access. The installer creates or reuses the security group **MailProxy Administrators**. An elevated Domain Admin creates the group in the computer's AD domain. Other installers use a local group. On domain controllers a domain administrator is required. Add operators explicitly after setup. For an AD group, the portal checks direct membership over signed and encrypted LDAP using the group SID recorded in `admin.sid`. For a local group, sign in again after membership changes. Uninstall preserves the group. Both installation scripts support `-WhatIf` and leave firewall rules unchanged.
+
+### SMTP ports
+
+Select the private IPv4 address and ports in /settings. Ports 25 and 587 require STARTTLS on the network. Port 465 starts with TLS. All ports use the same source IP allowlist and recipient checks. There is no SMTP AUTH or outbound submission for mail clients. Configure firewall rules for trusted senders only.
 
 ### Web settings
 
@@ -63,7 +67,7 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 ### Мастер установки Windows
 
-Для новой установки запустите **MailProxy-0.2.6-Setup.exe** от администратора. Укажите почтовый домен, DNS-имя шлюза, IPv4 получателя, имя из сертификата TLS, порт SMTP и порог спама. При желании настройте HTTPS с существующим сертификатом. Шлюз запустится в локальном тестовом режиме. Требования из следующего раздела действуют и для мастера.
+Для новой установки запустите **MailProxy-0.2.8-Setup.exe** от администратора. Укажите почтовый домен, DNS-имя шлюза, IPv4 получателя, имя из сертификата TLS, порт SMTP и порог спама. При желании настройте HTTPS с существующим сертификатом. Шлюз запустится в локальном тестовом режиме. Требования из следующего раздела действуют и для мастера.
 
 Установщик подписан сертификатом KMV Admin от центра сертификации kmadmin.ru. Если компьютер не доверяет этому центру, Windows может показать предупреждение. Сверьте SHA-256 со значением на странице выпуска. Мастер не устанавливает корневой сертификат. Удаление выполняется через параметры Windows. Очередь, настройки и журналы сохраняются в C:\MailProxy. Перед переустановкой сделайте резервную копию.
 
@@ -71,7 +75,7 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 Нужны доменный сервер Windows x64, Windows PowerShell 5.1, активный Defender с актуальными базами и MpCmdRun.exe в Platform\CurrentVersion, доступ к AD, DNS и HTTPS. Проверьте условия использования Spamhaus DROP и списка disposable-email-domains. Базы в архив не входят.
 
-1. Скачайте **MailProxy-0.2.6-win64.zip** и файл SHA-256 со [страницы выпуска](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.6). Сверьте SHA-256, распакуйте ZIP в отдельную папку, откройте её в Windows PowerShell от администратора. Убедитесь, что политика разрешает запуск проверенных сценариев. Подставьте свой домен и имя шлюза.
+1. Скачайте **MailProxy-0.2.8-win64.zip** и файл SHA-256 со [страницы выпуска](https://github.com/3589009-alt/MailProxy/releases/tag/v0.2.8). Сверьте SHA-256, распакуйте ZIP в отдельную папку, откройте её в Windows PowerShell от администратора. Убедитесь, что политика разрешает запуск проверенных сценариев. Подставьте свой домен и имя шлюза.
 
        .\Install.ps1 -Domain example.org -Gateway gateway.example.org
 
@@ -82,7 +86,7 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 3. Для портала подготовьте DNS и доверенный сертификат с точным DNS-именем и закрытым ключом в LocalMachine\My. Укажите свой локальный IPv4 и отпечаток сертификата вместо примеров. Допустимы порты 8443 и 8444.
 
-       .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.60 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
+       .\Portal.ps1 -PortalHost gateway.example.org -Address 192.0.2.80 -Thumbprint '0123456789ABCDEF0123456789ABCDEF01234567' -Port 8443
 
 Служба MailProxyWeb создаёт интерфейс https://gateway.example.org:8443/ и /admin. Установщик добавляет ярлыки в общее меню «Пуск». Для входа используется проверка подлинности Windows. Общие ярлыки в меню «Пуск» открывают настройки, личный журнал и управление службами. Изменение состояния служб требует прав администратора Windows. Администраторы сервера и домена сохраняют доступ к панели. Мастер создаёт или использует группу безопасности **MailProxy Administrators**. Если установку запускает администратор домена с повышенными правами, группа создаётся в домене компьютера, иначе на самом сервере. На контроллере домена требуются права администратора домена. Добавьте операторов вручную. Для доменной группы портал проверяет прямое членство через LDAP с шифрованием и подписью по SID из файла admin.sid. После изменения локальной группы заново войдите в Windows. При удалении программы группа сохраняется. Оба установочных сценария поддерживают -WhatIf. Правила брандмауэра не меняются.
 
@@ -102,3 +106,7 @@ SMTP-шлюз на Rust с проверкой адресов по Active Directo
 
 
 
+
+### Порты SMTP
+
+В разделе «Приём SMTP» отметьте нужные порты для частного IPv4. На 25 и 587 обязателен STARTTLS, на 465 шифрование начинается сразу. Все порты используют общий список разрешённых IP и проверку получателей. Авторизация SMTP AUTH и отправка на внешние домены не предусмотрены. В брандмауэре разрешайте доступ только с доверенных узлов.

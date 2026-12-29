@@ -12,6 +12,8 @@ pub struct Options {
     pub domains: Vec<String>,
     pub listen: std::net::SocketAddr,
     pub private_listen: Option<std::net::SocketAddr>,
+    #[serde(default)]
+    pub extra_ports: Vec<u16>,
     pub stage: bool,
     pub relay: Ipv4Addr,
     pub relay_name: String,
@@ -41,6 +43,30 @@ fn dns(name: &str) -> bool {
                 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
         })
 }
+pub fn network(
+    primary: Option<std::net::SocketAddr>,
+    extra: &[u16],
+) -> Result<Vec<std::net::SocketAddr>> {
+    let mut sockets = Vec::new();
+    if let Some(a) = primary {
+        ensure!(
+            matches!(a.ip(), IpAddr::V4(ip) if ip.is_private()) && a.port() != 0,
+            "Для сетевого SMTP укажите частный IPv4 и порт."
+        );
+        sockets.push(a);
+        for &port in extra {
+            let addr = std::net::SocketAddr::new(a.ip(), port);
+            ensure!(
+                matches!(port, 25 | 465 | 587) && !sockets.contains(&addr),
+                "Проверьте дополнительные порты SMTP. Допустимы 25, 465 и 587 без повторов."
+            );
+            sockets.push(addr);
+        }
+    } else {
+        ensure!(extra.is_empty(), "Укажите сетевой адрес SMTP.");
+    }
+    Ok(sockets)
+}
 impl Options {
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -55,19 +81,14 @@ impl Options {
             self.listen.ip().is_loopback() && self.listen.port() != 0,
             "Локальный SMTP требует адрес loopback и ненулевой порт."
         );
-        if let Some(a) = self.private_listen {
-            ensure!(
-                matches!(a.ip(),IpAddr::V4(ip) if ip.is_private()) && a.port() != 0,
-                "Для сетевого SMTP укажите частный IPv4 и порт."
-            );
-            ensure!(
-                self.stage || !self.peers.is_empty(),
-                "Добавьте разрешённые IP источников SMTP."
-            );
-        }
+        let mut endpoints = network(self.private_listen, &self.extra_ports)?;
         ensure!(
-            ![Some(self.listen), self.private_listen]
-                .contains(&Some((self.relay, self.port).into())),
+            self.stage || endpoints.is_empty() || !self.peers.is_empty(),
+            "Добавьте разрешённые IP источников SMTP."
+        );
+        endpoints.push(self.listen);
+        ensure!(
+            !endpoints.contains(&(self.relay, self.port).into()),
             "Маршрут доставки совпадает с адресом приёма."
         );
         ensure!(
@@ -133,6 +154,9 @@ fn decode(bytes: &[u8], base: &[u8]) -> Result<Record> {
             data["values"][key] = b[key].clone();
         }
     }
+    if data["values"].get("extra_ports").is_none() && b.get("extra_ports").is_some() {
+        data["values"]["extra_ports"] = b["extra_ports"].clone();
+    }
     let rec: Record = serde_json::from_value(data)?;
     rec.values.validate()?;
     Ok(rec)
@@ -163,6 +187,21 @@ mod tests {
         assert!(v.validate().is_err());
         v.private_listen = None;
         v.domains = vec!["*.org".into()];
+        assert!(v.validate().is_err());
+    }
+    #[test]
+    fn ports() {
+        let a = Some("10.0.0.3:25".parse().unwrap());
+        assert_eq!(network(a, &[465, 587]).unwrap().len(), 3);
+        for ports in [vec![465, 465], vec![25], vec![0], vec![143]] {
+            assert!(network(a, &ports).is_err());
+        }
+        assert!(network(None, &[587]).is_err());
+        let mut v: Options = serde_json::from_str(include_str!("../config.json")).unwrap();
+        v.private_listen = a;
+        v.extra_ports = vec![465, 587];
+        v.relay = "10.0.0.3".parse().unwrap();
+        v.port = 587;
         assert!(v.validate().is_err());
     }
     #[test]

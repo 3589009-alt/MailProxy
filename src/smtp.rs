@@ -31,7 +31,15 @@ fn line<R: BufRead>(r: &mut R) -> Result<Vec<u8>> {
     b.truncate(b.len() - 2);
     Ok(b)
 }
-fn talk<S: Read + Write>(stream: S, c: &Config, ip: IpAddr, secure: bool) -> Result<Option<S>> {
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Plain,
+    Submission,
+    Implicit,
+    Upgraded,
+}
+fn talk<S: Read + Write>(stream: S, c: &Config, ip: IpAddr, mode: Mode) -> Result<Option<S>> {
+    let secure = matches!(mode, Mode::Implicit | Mode::Upgraded);
     let mut io = BufReader::new(stream);
     let mut from = None;
     let mut to = vec![];
@@ -45,7 +53,7 @@ fn talk<S: Read + Write>(stream: S, c: &Config, ip: IpAddr, secure: bool) -> Res
             out.flush()?;
         }};
     }
-    if !secure {
+    if mode != Mode::Upgraded {
         reply!(format!("220 {} ESMTP MailProxy", c.host))
     }
     for _ in 0..250 {
@@ -85,7 +93,10 @@ fn talk<S: Read + Write>(stream: S, c: &Config, ip: IpAddr, secure: bool) -> Res
             reply!("250 Reset")
         } else if !hello {
             reply!("503 EHLO required")
-        } else if up.starts_with("MAIL FROM:") && !secure && !ip.is_loopback() {
+        } else if up.starts_with("MAIL FROM:")
+            && !secure
+            && (mode == Mode::Submission || !ip.is_loopback())
+        {
             reply!("530 5.7.0 STARTTLS required")
         } else if up.starts_with("MAIL FROM:") && from.is_none() {
             if let Some(a) = mailbox(cmd, true) {
@@ -161,9 +172,19 @@ pub fn session(s: TcpStream, c: &Config, tls: &TlsAcceptor) -> Result<()> {
     s.set_read_timeout(Some(Duration::from_secs(60)))?;
     s.set_write_timeout(Some(Duration::from_secs(60)))?;
     let ip = s.peer_addr()?.ip();
-    if let Some(s) = talk(s, c, ip, false)? {
+    let mode = match s.local_addr()?.port() {
+        465 => Mode::Implicit,
+        587 => Mode::Submission,
+        _ => Mode::Plain,
+    };
+    if mode == Mode::Implicit {
+        let encrypted = tls
+            .accept(s)
+            .map_err(|_| anyhow::anyhow!("TLS handshake on 465 failed"))?;
+        talk(encrypted, c, ip, mode)?;
+    } else if let Some(s) = talk(s, c, ip, mode)? {
         let s = tls.accept(s).map_err(|_| anyhow::anyhow!("TLS failed"))?;
-        talk(s, c, ip, true)?;
+        talk(s, c, ip, Mode::Upgraded)?;
     }
     Ok(())
 }

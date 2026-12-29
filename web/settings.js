@@ -7,15 +7,22 @@ async function get(){
  if(!res.ok)throw Error('Ошибка чтения настроек · HTTP '+res.status);
  return res.json()
 }
+const standardPorts=[25,465,587];
 function render(data){
  saved=data.config;
+ const [address,port]=(saved.values.private_listen||'').split(':');
+ const ports=[Number(port),...saved.values.extra_ports];
+ by('private_listen').value=address;
+ for(const n of standardPorts)by('p'+n).checked=ports.includes(n);
+ by('customPort').value=port&&!standardPorts.includes(Number(port))?port:'';
  for(const [k,v] of Object.entries(saved.values)){
+  if(k==='private_listen'||k==='extra_ports')continue;
   if(k==='stage'){by(k).checked=v;continue}
   by(k).value=Array.isArray(v)?v.join('\n'):k==='limit'?v/1048576:(v??"")
  }
  by('portal').textContent='Портал · '+location.origin+'.';
  by('mode').textContent=data.stage?'Тестовый режим':'Пересылка включена';
- by('meta').textContent=[data.host,data.domains.join(', '),'Приём SMTP · '+[data.listen,data.stage?null:data.private].filter(Boolean).join(' и ')].join('   /   ');
+ by('meta').textContent=[data.host,data.domains.join(', '),'Приём SMTP · '+[data.listen,data.stage?null:data.private,...(data.stage?[]:saved.values.extra_ports.map(n=>address+':'+n))].filter(Boolean).join(' и ')].join('   /   ');
  const h=data.status;
  by('health').textContent=h?['Defender · '+(h.av?'готов':'требует проверки'),'Spamhaus · '+(h.drop?'актуально':'требует проверки'),'Адресов в AD · '+h.aliases,'Сводка · '+new Date(h.at*1000).toLocaleString('ru-RU')].join('    /    '):'Сводка ещё не готова';
  by('fields').disabled=false;dirty=false;by('save').disabled=true;
@@ -29,10 +36,19 @@ by('form').onsubmit=async e=>{
  e.preventDefault();if(!saved||!dirty)return;
  const values={};
  for(const [k,v] of Object.entries(saved.values)){
+  if(k==='private_listen'||k==='extra_ports')continue;
   const s=by(k).value.trim();
   values[k]=k==="stage"?by(k).checked:k==="private_listen"?(s||null):Array.isArray(v)?[...new Set(s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))]:k==='limit'?Math.round(Number(s)*1048576):typeof v==='number'?Number(s):s
  }
- if(['stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen||'отключён'))+'\nПрименить изменения SMTP?'))return;
+ const address=by('private_listen').value.trim();
+ const ports=standardPorts.filter(n=>by('p'+n).checked);
+ const custom=Number(by('customPort').value);
+ if(custom&&standardPorts.includes(custom))return status('Стандартный порт нужно выбрать флажком.',true);
+ if(custom)ports.unshift(custom);
+ if(address&&!ports.length)return status('Выберите хотя бы один сетевой порт.',true);
+ values.private_listen=address?address+':'+ports[0]:null;
+ values.extra_ports=address?ports.slice(1):[];
+ if(['extra_ports','stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen?address+' · '+ports.join(', '):'отключён'))+'\nПрименить изменения SMTP?'))return;
  by('fields').disabled=true;by('save').disabled=true;by('cancel').disabled=true;status('Сохранение…');
  try{
   const res=await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json','X-MailProxy':'1'},body:JSON.stringify({revision:saved.revision,values})});

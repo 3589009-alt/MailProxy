@@ -42,6 +42,8 @@ struct Config {
     private_listen: Option<std::net::SocketAddr>,
     #[serde(default)]
     peers: Vec<IpAddr>,
+    #[serde(default)]
+    extra_ports: Vec<u16>,
     host: String,
     relay: String,
     relay_name: String,
@@ -132,6 +134,7 @@ fn cfg() -> Result<Config> {
         c.domains = v.domains;
         c.listen = v.listen.to_string();
         c.private_listen = v.private_listen;
+        c.extra_ports = v.extra_ports;
         c.stage = v.stage;
         c.relay = v.relay.to_string();
         c.relay_name = v.relay_name;
@@ -542,7 +545,7 @@ fn admin(action: &str, id: &str) -> Result<()> {
     }
     j.store()
 }
-fn bind_all(c: &Config, old: &[TcpListener]) -> Result<Vec<TcpListener>> {
+fn bind_all(c: &Config, old: &[Arc<TcpListener>]) -> Result<Vec<Arc<TcpListener>>> {
     let local = c.listen.parse::<std::net::SocketAddr>()?;
     ensure!(
         local.ip().is_loopback() && local.port() != 0,
@@ -550,25 +553,29 @@ fn bind_all(c: &Config, old: &[TcpListener]) -> Result<Vec<TcpListener>> {
     );
     let mut endpoints = vec![local];
     if !c.stage {
-        if let Some(a) = c.private_listen {
+        let network = settings::network(c.private_listen, &c.extra_ports)?;
+        ensure!(
+            network.is_empty() || !c.peers.is_empty(),
+            "missing SMTP peers"
+        );
+        for addr in network {
             ensure!(
-                !c.peers.is_empty()
-                    && matches!(a.ip(),IpAddr::V4(ip) if ip.is_private())
-                    && a.port() != 0,
-                "invalid private listener"
+                addr.ip().to_string() != c.relay || addr.port() != c.port,
+                "delivery loop"
             );
-            endpoints.push(a);
+            endpoints.push(addr);
         }
     }
     endpoints
         .into_iter()
         .map(|addr| {
             if let Some(l) = old.iter().find(|l| l.local_addr().ok() == Some(addr)) {
-                return Ok(l.try_clone()?);
+                // Keep the original nonblocking socket across configuration reloads.
+                return Ok(Arc::clone(l));
             }
             let l = TcpListener::bind(addr)?;
             l.set_nonblocking(true)?;
-            Ok(l)
+            Ok(Arc::new(l))
         })
         .collect()
 }
@@ -577,8 +584,14 @@ fn keep_listener_on_failure() {
     let mut c: Config = serde_json::from_str(include_str!("../config.json")).unwrap();
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     c.listen = l.local_addr().unwrap().to_string();
-    let old = vec![l];
+    l.set_nonblocking(true).unwrap();
+    let old = vec![Arc::new(l)];
     let reused = bind_all(&c, &old).unwrap();
+    assert!(Arc::ptr_eq(&old[0], &reused[0]));
+    assert_eq!(
+        reused[0].accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
     let busy = TcpListener::bind("127.0.0.1:0").unwrap();
     c.listen = busy.local_addr().unwrap().to_string();
     assert!(bind_all(&c, &old).is_err());

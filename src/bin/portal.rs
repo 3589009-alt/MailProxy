@@ -468,14 +468,23 @@ fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
     if old.values == next.values {
         return Ok((200, old.revision));
     }
-    let endpoints = |v: &settings::Options| {
-        [
-            Some(v.listen),
-            if v.stage { None } else { v.private_listen },
-        ]
+    if !old.values.extra_ports.is_empty()
+        && serde_json::from_slice::<serde_json::Value>(body)?["values"]
+            .get("extra_ports")
+            .is_none()
+    {
+        return Ok((409, "Обновите страницу для настройки портов.".into()));
+    }
+    let endpoints = |v: &settings::Options| -> Result<Vec<std::net::SocketAddr>> {
+        let mut all = vec![v.listen];
+        if !v.stage {
+            all.extend(settings::network(v.private_listen, &v.extra_ports)?);
+        }
+        Ok(all)
     };
-    for ep in endpoints(&next.values).into_iter().flatten() {
-        if !endpoints(&old.values).contains(&Some(ep)) && std::net::TcpListener::bind(ep).is_err() {
+    let active = endpoints(&old.values)?;
+    for ep in endpoints(&next.values)? {
+        if !active.contains(&ep) && std::net::TcpListener::bind(ep).is_err() {
             return Ok((
                 400,
                 format!("Адрес {ep} недоступен или порт занят. Настройки не изменены."),
