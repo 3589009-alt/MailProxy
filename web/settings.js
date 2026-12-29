@@ -24,6 +24,9 @@ function render(data){
  by('mode').textContent=data.stage?'Тестовый режим':'Пересылка включена';
  by('meta').textContent=[data.host,data.domains.join(', '),'Приём SMTP · '+[data.listen,data.stage?null:data.private,...(data.stage?[]:saved.values.extra_ports.map(n=>address+':'+n))].filter(Boolean).join(' и ')].join('   /   ');
  const h=data.status;
+ const l=h?.learning;
+ by('learnstate').textContent=!saved.values.learning?'Выключено':!l?.at?'Ожидается синхронизация с Exchange':[
+ saved.values.learning_apply?'Оценка включена':'Наблюдение',new Date(l.at*1000).toLocaleString('ru-RU'),Date.now()/1000-l.at>7200?'Данные устарели':'Синхронизация активна','Ящиков проверено · '+l.folders,'Ошибок · '+l.errors,'Отслеживается · '+l.observed,'Признаков писем · '+l.samples,'Реакций · '+l.votes,'Полезные · '+l.good,'Спам · '+l.bad,'Обучено моделей · '+l.ready].join(' / ');
  by('health').textContent=h?['Defender · '+(h.av?'готов':'требует проверки'),'Spamhaus · '+(h.drop?'актуально':'требует проверки'),'Адресов в AD · '+h.aliases,'Сводка · '+new Date(h.at*1000).toLocaleString('ru-RU')].join('    /    '):'Сводка ещё не готова';
  by('fields').disabled=false;dirty=false;by('save').disabled=true;
  status(data.applied===saved.revision?'Настройки применены':'Ожидание подтверждения от службы')
@@ -48,7 +51,7 @@ by('form').onsubmit=async e=>{
  if(address&&!ports.length)return status('Выберите хотя бы один сетевой порт.',true);
  values.private_listen=address?address+':'+ports[0]:null;
  values.extra_ports=address?ports.slice(1):[];
- if(["public_25","require_tls_25","public_465","public_587",'extra_ports','stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen?address+' · '+ports.join(', '):'отключён'))+'\nПрименить изменения SMTP?'))return;
+ if(["learning","learning_apply","public_25","require_tls_25","public_465","public_587",'extra_ports','stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen?address+' · '+ports.join(', '):'отключён'))+'\nПрименить изменения SMTP?'))return;
  by('fields').disabled=true;by('save').disabled=true;by('cancel').disabled=true;status('Сохранение…');
  try{
   const res=await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json','X-MailProxy':'1'},body:JSON.stringify({revision:saved.revision,values})});

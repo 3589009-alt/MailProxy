@@ -22,6 +22,10 @@ pub struct Options {
     pub public_465: bool,
     #[serde(default)]
     pub public_587: bool,
+    #[serde(default)]
+    pub learning: bool,
+    #[serde(default)]
+    pub learning_apply: bool,
     pub stage: bool,
     pub relay: Ipv4Addr,
     pub relay_name: String,

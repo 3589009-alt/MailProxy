@@ -426,10 +426,10 @@ fn config_json() -> Result<String> {
     let applied = fs::read("reports/console.json")
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
-    Ok(serde_json::json!({"config":saved,"applied":applied.as_ref().and_then(|v|v.get("revision")),"status":applied.as_ref().map(|v|serde_json::json!({"av":v["av"],"aliases":v["aliases"],"drop":v["drop"],"at":v["at"]})),
+    Ok(serde_json::json!({"config":saved,"applied":applied.as_ref().and_then(|v|v.get("revision")),"status":applied.as_ref().map(|v|serde_json::json!({"av":v["av"],"aliases":v["aliases"],"drop":v["drop"],"at":v["at"],"learning":v["learning"]})),
  "host":b["host"],"domains":b["domains"],"listen":b["listen"],"private":b["private_listen"],"stage":b["stage"]}).to_string())
 }
-fn replace(name: &str, record: &settings::Record) -> Result<()> {
+fn replace(name: &str, record: &impl serde::Serialize) -> Result<()> {
     let tmp = format!("settings/{}.tmp", uuid::Uuid::new_v4());
     let bytes = serde_json::to_vec_pretty(record)?;
     fs::write(&tmp, bytes)?;
@@ -463,9 +463,16 @@ fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
         return Ok((400, e.to_string()));
     }
     let incoming: serde_json::Value = serde_json::from_slice(body)?;
-    if ["public_25", "require_tls_25", "public_465", "public_587"]
-        .iter()
-        .any(|k| incoming["values"].get(*k).is_none())
+    if [
+        "public_25",
+        "require_tls_25",
+        "public_465",
+        "public_587",
+        "learning",
+        "learning_apply",
+    ]
+    .iter()
+    .any(|k| incoming["values"].get(*k).is_none())
     {
         return Ok((409, "Обновите страницу для настройки доступа SMTP.".into()));
     }
@@ -579,7 +586,23 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
         if b.Verb == HttpVerbGET && matches!(path.as_str(), "/" | "/default.aspx" | "/mail") {
             return send(200, &home(&u), HTML);
         }
-        if !u.admin {
+        let feedback = path == "/feedback" && (b.Verb == HttpVerbPOST || b.Verb == HttpVerbGET);
+        if feedback
+            && (!fs::read_to_string("feedback.sid")
+                .is_ok_and(|s| s.trim() == u.sid && s.trim().starts_with("S-1-5-21-"))
+                || !current()?.values.learning
+                || current()?.values.stage)
+        {
+            return send(403, "Disabled", HTML);
+        }
+        if feedback && b.Verb == HttpVerbGET {
+            return send(
+                200,
+                &fs::read_to_string("reports/targets.json")?,
+                "application/json",
+            );
+        }
+        if !u.admin && !feedback {
             log(&format!("403 {}", u.sid));
             return send(
                 403,
@@ -641,7 +664,7 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
             };
         }
         if b.Verb == HttpVerbPOST
-            && (path.starts_with("/action/") || path == "/config" || path == "/system")
+            && (feedback || path.starts_with("/action/") || path == "/config" || path == "/system")
         {
             let mut marker = false;
             for i in 0..b.Headers.UnknownHeaderCount as usize {
@@ -654,7 +677,7 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                     marker = true
                 }
             }
-            if marker && (path == "/config" || path == "/system") {
+            if marker && (feedback || path == "/config" || path == "/system") {
                 let mime = "text/plain; charset=utf-8";
                 let header = &b.Headers.KnownHeaders[HttpHeaderContentLength as usize];
                 if header.pRawValue.is_null() {
@@ -670,7 +693,7 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                 if sys && len > 1_500_000 {
                     return send(413, "До 1 МиБ на PFX.", mime);
                 }
-                if len == 0 || (!sys && len > 65536) {
+                if len == 0 || (feedback && len > 1_000_000) || (!sys && !feedback && len > 65536) {
                     return send(413, "Допустимо до 64 КБ.", mime);
                 }
                 let mut bytes = vec![0u8; len];
@@ -690,6 +713,30 @@ unsafe fn handle(q: HANDLE, r: &HTTP_REQUEST_V2) -> Result<()> {
                         return send(400, "Ошибка чтения запроса", mime);
                     }
                     offset += n as usize;
+                }
+                if feedback {
+                    let Ok(mut v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+                        return send(400, "format", mime);
+                    };
+                    if !v["labels"].as_object().is_some_and(|o| {
+                        o.len() <= 10000
+                            && o.iter().all(|(k, x)| {
+                                k.len() == 64
+                                    && k.bytes().all(|b| b.is_ascii_hexdigit())
+                                    && matches!(
+                                        x.as_str(),
+                                        Some("inbox" | "junk" | "safe" | "blocked" | "reply")
+                                    )
+                            })
+                    }) || ["observed", "folders", "errors"]
+                        .iter()
+                        .any(|k| v[*k].as_u64().is_none())
+                    {
+                        return send(400, "invalid feedback", mime);
+                    }
+                    v = serde_json::json!({"labels":v["labels"],"folders":v["folders"],"errors":v["errors"],"observed":v["observed"],"at":chrono::Utc::now().timestamp()});
+                    replace("feedback", &v)?;
+                    return send(200, "OK", mime);
                 }
                 if sys {
                     let result = submit_system(&u, &bytes);

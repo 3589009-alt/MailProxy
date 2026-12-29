@@ -30,6 +30,7 @@ use windows_service::{
 };
 mod auth;
 mod dashboard;
+mod learning;
 mod settings;
 mod smtp;
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -52,6 +53,10 @@ struct Config {
     public_465: bool,
     #[serde(default)]
     public_587: bool,
+    #[serde(default)]
+    learning: bool,
+    #[serde(default)]
+    learning_apply: bool,
     host: String,
     relay: String,
     relay_name: String,
@@ -86,6 +91,8 @@ struct Job {
     detail: String,
     #[serde(default)]
     released: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sample: Option<learning::Sample>,
 }
 type Directory = HashMap<String, String>;
 fn now() -> i64 {
@@ -147,6 +154,8 @@ fn cfg() -> Result<Config> {
         c.require_tls_25 = v.require_tls_25;
         c.public_465 = v.public_465;
         c.public_587 = v.public_587;
+        c.learning = v.learning;
+        c.learning_apply = v.learning_apply;
         c.stage = v.stage;
         c.relay = v.relay.to_string();
         c.relay_name = v.relay_name;
@@ -416,6 +425,9 @@ fn inspect(c: &Config, j: &mut Job, raw: &[u8]) -> Result<()> {
         ),
     }
     ensure!(dir.0.join("mail.eml").exists(), "file removed during scan");
+    if let Err(e) = learning::analyze(c, j, m.message_id(), &body) {
+        log(format!("text analysis skipped {e}"))
+    }
     j.status = if j.score >= c.threshold {
         "held"
     } else if c.stage {

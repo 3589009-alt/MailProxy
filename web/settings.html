@@ -28,6 +28,11 @@ input[type=checkbox]{width:auto;display:inline;margin-right:8px;accent-color:#00
 <p>Письма с оценкой от порога и выше попадают в карантин. Чем ниже порог, тем строже фильтр.</p>
 <div class="grid"><label>Доверенные отправители<textarea id="allow" rows="5"></textarea><small>Послабление при успешных SPF и DMARC. Проверка Defender сохраняется.</small></label><label>Нежелательные отправители<textarea id="deny" rows="5"></textarea><small>+10 баллов за точное совпадение адреса.</small></label></div>
 <p>Указывайте по одному адресу в строке.</p><label>Фразы для проверки<textarea rows="6" id="phrases"></textarea><small>+3 балла за каждую найденную фразу. Одна фраза в строке.</small></label></section>
+<section><h2>Обучение по действиям в Exchange</h2>
+<label><input type="checkbox" id="learning">Анализировать тему и текст по истории получателя</label>
+<label><input type="checkbox" id="learning_apply">При сильном сходстве со спамом добавлять 2 балла</label>
+<small>Без второй отметки работает режим наблюдения. При первой проверке фиксируется папка. Перенос во «Входящие» считается полезной почтой, в «Нежелательную» — спамом. Причину перемещения определить нельзя. Удаление и прочтение не учитываются.</small>
+<p id="learnstate"></p><small>Нужно по 5 разных примеров каждого класса у одного получателя. Обучение использует признаки за 30 дней. Письма нескольким адресатам пропускаются. Если нет связи с Exchange более двух часов, оценка приостанавливается.</small></section>
 <section><h2>Состояние шлюза</h2><div id="health"></div><p><span id="portal"></span>  Параметры этой формы имеют приоритет над config.json. Предыдущее сохранение хранится в settings\previous.json.</p></section>
 </fieldset><section id="system">
 <header><h2>Сертификаты, HTTPS и DNS</h2><button id="sysReload" type="button">Обновить</button></header>
