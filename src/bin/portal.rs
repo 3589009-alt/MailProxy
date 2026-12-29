@@ -462,6 +462,13 @@ fn store_config(body: &[u8], sid: &str) -> Result<(u16, String)> {
     if let Err(e) = next.values.validate() {
         return Ok((400, e.to_string()));
     }
+    let incoming: serde_json::Value = serde_json::from_slice(body)?;
+    if ["public_25", "require_tls_25", "public_465", "public_587"]
+        .iter()
+        .any(|k| incoming["values"].get(*k).is_none())
+    {
+        return Ok((409, "Обновите страницу для настройки доступа SMTP.".into()));
+    }
     if !old.values.peers.is_empty() && next.values.peers.is_empty() {
         return Ok((400, "Нельзя удалить все источники SMTP.".into()));
     }

@@ -11,9 +11,16 @@ input[type=checkbox]{width:auto;display:inline;margin-right:8px;accent-color:#00
 <section><h2>Приём SMTP</h2><div class="grid"><label>Локальный адрес и порт<input required id="listen" placeholder="127.0.0.1:2525"></label><label>Сетевой IPv4<input id="private_listen" placeholder="192.168.1.10" maxlength="15"><small>Частный адрес шлюза. Очистите поле для отключения сетевого приёма.</small></label></div>
 <p>Порты на сетевом адресе</p><div class="grid"><label><input id="p25" type="checkbox">25 · SMTP / STARTTLS</label><label><input id="p465" type="checkbox">465 · TLS сразу</label><label><input id="p587" type="checkbox">587 · SMTP / STARTTLS</label></div>
 <label>Другой порт STARTTLS (необязательно)<input type="number" id="customPort" min="1" max="65535" placeholder="Например, 2526"></label>
-<small>Для всех портов действует список разрешённых IP. Только входящие письма для известных получателей. SMTP AUTH не поддерживается. Проверьте правила брандмауэра.</small>
+<h3>Доступ из интернета</h3>
+<label><input id="public_25" type="checkbox">25 · принимать со всех IP без пароля</label>
+<label><input id="require_tls_25" type="checkbox">25 · требовать STARTTLS даже при публичном приёме</label>
+<small>В публичном режиме без этой отметки шлюз предлагает STARTTLS и принимает письма от серверов без TLS. В закрытом режиме для сетевых подключений TLS обязателен.</small>
+<label><input id="public_465" type="checkbox">465 · принимать со всех IP по TLS</label>
+<label><input id="public_587" type="checkbox">587 · принимать со всех IP после STARTTLS</label>
+<small>SMTP AUTH отключён на всех портах. Снимите отметку у порта, чтобы ограничить доступ списком IP.</small>
+<small>Приём только для известных адресов обслуживаемых доменов. Пересылка на внешние домены запрещена. Правила NAT и брандмауэра настраиваются отдельно.</small>
 <p><label><input id="stage" type="checkbox">Тестовый режим</label>Только локальный приём. Сетевой адрес сохраняется, приём на нём и отправка очереди приостанавливаются. Уже начатые операции могут завершиться.</p>
-<label>Разрешённые IP источников SMTP<textarea id="peers" rows="3"></textarea></label><small>По одному в строке. Локальные подключения разрешены всегда.</small></section>
+<label>Разрешённые IP для закрытых портов<textarea id="peers" rows="3"></textarea></label><small>По одному в строке. Локальные подключения разрешены всегда.</small></section>
 <section><h2>Доставка в Exchange</h2><div class="grid"><label>IPv4 сервера<input required id="relay" maxlength="15"></label><label>DNS-имя для TLS<input required id="relay_name" maxlength="253"></label><label>Порт SMTP<input required id="port" type="number" min="1" max="65535"></label></div>
 <p>Пересылка требует STARTTLS. DNS-имя должно совпадать с сертификатом сервера.</p>
 </section>

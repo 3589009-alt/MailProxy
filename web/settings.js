@@ -17,7 +17,7 @@ function render(data){
  by('customPort').value=port&&!standardPorts.includes(Number(port))?port:'';
  for(const [k,v] of Object.entries(saved.values)){
   if(k==='private_listen'||k==='extra_ports')continue;
-  if(k==='stage'){by(k).checked=v;continue}
+  if(typeof v==='boolean'){by(k).checked=v;continue}
   by(k).value=Array.isArray(v)?v.join('\n'):k==='limit'?v/1048576:(v??"")
  }
  by('portal').textContent='Портал · '+location.origin+'.';
@@ -38,7 +38,7 @@ by('form').onsubmit=async e=>{
  for(const [k,v] of Object.entries(saved.values)){
   if(k==='private_listen'||k==='extra_ports')continue;
   const s=by(k).value.trim();
-  values[k]=k==="stage"?by(k).checked:k==="private_listen"?(s||null):Array.isArray(v)?[...new Set(s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))]:k==='limit'?Math.round(Number(s)*1048576):typeof v==='number'?Number(s):s
+  values[k]=typeof v==='boolean'?by(k).checked:k==="private_listen"?(s||null):Array.isArray(v)?[...new Set(s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))]:k==='limit'?Math.round(Number(s)*1048576):typeof v==='number'?Number(s):s
  }
  const address=by('private_listen').value.trim();
  const ports=standardPorts.filter(n=>by('p'+n).checked);
@@ -48,7 +48,7 @@ by('form').onsubmit=async e=>{
  if(address&&!ports.length)return status('Выберите хотя бы один сетевой порт.',true);
  values.private_listen=address?address+':'+ports[0]:null;
  values.extra_ports=address?ports.slice(1):[];
- if(['extra_ports','stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen?address+' · '+ports.join(', '):'отключён'))+'\nПрименить изменения SMTP?'))return;
+ if(["public_25","require_tls_25","public_465","public_587",'extra_ports','stage','host','domains','listen','private_listen','relay','relay_name','port','peers'].some(k=>JSON.stringify(values[k])!==JSON.stringify(saved.values[k]))&&!confirm((values.stage?'Тестовый режим. Сетевой приём и пересылка будут отключены.':'Рабочий режим. Очередь будет отправляться в Exchange. Сетевой приём · '+(values.private_listen?address+' · '+ports.join(', '):'отключён'))+'\nПрименить изменения SMTP?'))return;
  by('fields').disabled=true;by('save').disabled=true;by('cancel').disabled=true;status('Сохранение…');
  try{
   const res=await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json','X-MailProxy':'1'},body:JSON.stringify({revision:saved.revision,values})});

@@ -44,6 +44,14 @@ struct Config {
     peers: Vec<IpAddr>,
     #[serde(default)]
     extra_ports: Vec<u16>,
+    #[serde(default)]
+    public_25: bool,
+    #[serde(default)]
+    require_tls_25: bool,
+    #[serde(default)]
+    public_465: bool,
+    #[serde(default)]
+    public_587: bool,
     host: String,
     relay: String,
     relay_name: String,
@@ -135,6 +143,10 @@ fn cfg() -> Result<Config> {
         c.listen = v.listen.to_string();
         c.private_listen = v.private_listen;
         c.extra_ports = v.extra_ports;
+        c.public_25 = v.public_25;
+        c.require_tls_25 = v.require_tls_25;
+        c.public_465 = v.public_465;
+        c.public_587 = v.public_587;
         c.stage = v.stage;
         c.relay = v.relay.to_string();
         c.relay_name = v.relay_name;
@@ -620,6 +632,7 @@ fn run() -> Result<()> {
         }
     });
     let n = Arc::new(AtomicUsize::new(0));
+    let sources = Arc::new(Mutex::new(HashMap::<IpAddr, usize>::new()));
     let mut last = std::time::Instant::now();
     let mut failed = false;
     while !STOP.load(Relaxed) {
@@ -649,13 +662,22 @@ fn run() -> Result<()> {
             match listener.accept() {
                 Ok((mut s, remote)) => {
                     let c = active.read().unwrap().clone();
-                    if !remote.ip().is_loopback() && !c.peers.contains(&remote.ip()) {
+                    let Ok(addr) = s.local_addr() else { continue };
+                    if !smtp::allowed(&c, remote.ip(), addr.port()) {
                         continue;
                     }
-                    if n.load(Relaxed) >= 6 {
+                    let ip = remote.ip();
+                    let mut counts = sources.lock().unwrap();
+                    if n.load(Relaxed) >= 12 || counts.get(&ip).copied().unwrap_or_default() >= 4 {
+                        if addr.port() == 465 {
+                            continue;
+                        }
                         let _ = s.write_all(b"421 Busy\r\n");
                         continue;
                     }
+                    *counts.entry(ip).or_default() += 1;
+                    drop(counts);
+                    let sources = sources.clone();
                     let (c, t, n) = (c, tls.clone(), n.clone());
                     n.fetch_add(1, Relaxed);
                     thread::spawn(move || {
@@ -664,6 +686,13 @@ fn run() -> Result<()> {
                                 log(format!("smtp {e:#}"))
                             }
                         }));
+                        let mut counts = sources.lock().unwrap();
+                        if let Some(k) = counts.get_mut(&ip) {
+                            *k -= 1;
+                            if *k == 0 {
+                                counts.remove(&ip);
+                            }
+                        }
                         n.fetch_sub(1, Relaxed);
                     });
                 }

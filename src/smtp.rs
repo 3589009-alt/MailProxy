@@ -1,4 +1,18 @@
 use super::*;
+pub fn allowed(c: &Config, ip: IpAddr, port: u16) -> bool {
+    ip.is_loopback()
+        || c.peers.contains(&ip)
+        || match port {
+            25 => c.public_25,
+            465 => c.public_465,
+            587 => c.public_587,
+            _ => false,
+        }
+}
+fn tls_required(c: &Config, ip: IpAddr, mode: Mode) -> bool {
+    mode == Mode::Submission
+        || (!ip.is_loopback() && !(mode == Mode::Mx && c.public_25 && !c.require_tls_25))
+}
 pub(crate) fn local(c: &Config, s: &str) -> bool {
     s.rsplit_once('@')
         .is_some_and(|(_, d)| c.domains.iter().any(|a| d.eq_ignore_ascii_case(a)))
@@ -34,6 +48,7 @@ fn line<R: BufRead>(r: &mut R) -> Result<Vec<u8>> {
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Plain,
+    Mx,
     Submission,
     Implicit,
     Upgraded,
@@ -85,6 +100,8 @@ fn talk<S: Read + Write>(stream: S, c: &Config, ip: IpAddr, mode: Mode) -> Resul
         } else if up == "QUIT" {
             reply!("221 Bye");
             return Ok(None);
+        } else if up == "AUTH" || up.starts_with("AUTH ") {
+            reply!("502 5.5.1 AUTH disabled")
         } else if up == "NOOP" {
             reply!("250 OK")
         } else if up == "RSET" {
@@ -93,10 +110,7 @@ fn talk<S: Read + Write>(stream: S, c: &Config, ip: IpAddr, mode: Mode) -> Resul
             reply!("250 Reset")
         } else if !hello {
             reply!("503 EHLO required")
-        } else if up.starts_with("MAIL FROM:")
-            && !secure
-            && (mode == Mode::Submission || !ip.is_loopback())
-        {
+        } else if up.starts_with("MAIL FROM:") && !secure && tls_required(c, ip, mode) {
             reply!("530 5.7.0 STARTTLS required")
         } else if up.starts_with("MAIL FROM:") && from.is_none() {
             if let Some(a) = mailbox(cmd, true) {
@@ -173,6 +187,7 @@ pub fn session(s: TcpStream, c: &Config, tls: &TlsAcceptor) -> Result<()> {
     s.set_write_timeout(Some(Duration::from_secs(60)))?;
     let ip = s.peer_addr()?.ip();
     let mode = match s.local_addr()?.port() {
+        25 => Mode::Mx,
         465 => Mode::Implicit,
         587 => Mode::Submission,
         _ => Mode::Plain,
@@ -191,6 +206,29 @@ pub fn session(s: TcpStream, c: &Config, tls: &TlsAcceptor) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mx_isolation() {
+        let mut c: Config = serde_json::from_str(include_str!("../config.json")).unwrap();
+        let ip = "203.0.113.47".parse().unwrap();
+        assert!(!allowed(&c, ip, 25));
+        assert!(tls_required(&c, ip, Mode::Mx));
+        c.public_25 = true;
+        assert!(allowed(&c, ip, 25));
+        assert!(!tls_required(&c, ip, Mode::Mx));
+        for p in [465, 587, 2526] {
+            assert!(!allowed(&c, ip, p));
+        }
+        assert!(tls_required(&c, ip, Mode::Submission));
+        assert!(tls_required(&c, ip, Mode::Plain));
+        c.public_465 = true;
+        assert!(allowed(&c, ip, 465));
+        assert!(!allowed(&c, ip, 587));
+        c.public_587 = true;
+        assert!(allowed(&c, ip, 587));
+        assert!(!allowed(&c, ip, 2526));
+        c.require_tls_25 = true;
+        assert!(tls_required(&c, ip, Mode::Mx));
+    }
     #[test]
     fn addresses() {
         assert_eq!(mailbox("MAIL FROM:<>", true).as_deref(), Some(""));

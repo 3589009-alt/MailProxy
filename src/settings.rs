@@ -14,6 +14,14 @@ pub struct Options {
     pub private_listen: Option<std::net::SocketAddr>,
     #[serde(default)]
     pub extra_ports: Vec<u16>,
+    #[serde(default)]
+    pub public_25: bool,
+    #[serde(default)]
+    pub require_tls_25: bool,
+    #[serde(default)]
+    pub public_465: bool,
+    #[serde(default)]
+    pub public_587: bool,
     pub stage: bool,
     pub relay: Ipv4Addr,
     pub relay_name: String,
